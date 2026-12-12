@@ -593,7 +593,8 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
   progress.end(`${done.length} z-map(s) ready in ${seconds} s`);
   const skippedNote = skipped.length ? ` · skipped ${skipped.map(({ input }) => input.role).join(", ")} (see log)` : "";
-  const clampNote = anyClamped ? " · some covariates were outside the training range and clamped (see log and the out-of-range masks)" : "";
+  // Raw runs download no out-of-range masks: the log is where the clamping is reported.
+  const clampNote = anyClamped ? ` · some covariates were outside the training range and clamped (see log${raw ? "" : " and the out-of-range masks"})` : "";
   const unscoredNote = anyUnscored ? " · some voxels could not be scored (see log)" : "";
   status(`${done.length} z-map(s) ready · ${seconds} s${unscoredNote}${clampNote}${skippedNote}`, skipped.length > 0);
   return {
