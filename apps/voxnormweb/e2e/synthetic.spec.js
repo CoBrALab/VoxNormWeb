@@ -74,11 +74,11 @@ async function expectedVolume(marker) {
 
 async function prepare(page) {
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   await page.locator("#imageInput").setInputFiles([...markers.map((m) => maps[m].path), ...tissuePaths]);
   await expect(page.locator("#mapList select")).toHaveCount(markers.length + 2);
   await page.locator("#age").fill(String(subject.age));
   await page.locator("#sex").selectOption(subject.sex);
-  await page.locator("#advancedSettings > summary").click();
   await page.locator("#storeUrl").fill(storeUrl);
   await page.locator("#storeUrl").dispatchEvent("change");
   await expect(page.locator("#runButton")).toBeEnabled();
@@ -144,11 +144,11 @@ test("z-maps and out-of-range masks match the float64 kernel on a generated stor
 
 test("without the tissue maps nothing runs, and the status says what is missing", async ({ page }) => {
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   await page.locator("#imageInput").setInputFiles([maps.FA.path, tissuePaths[0]]);
   await expect(page.locator("#statusText")).toContainText("add the WM probability map");
   await page.locator("#age").fill(String(subject.age));
   await page.locator("#sex").selectOption(subject.sex);
-  await page.locator("#advancedSettings > summary").click();
   await page.locator("#storeUrl").fill(storeUrl);
   await page.locator("#storeUrl").dispatchEvent("change");
   await expect(page.locator("#runButton")).toBeDisabled();
@@ -158,10 +158,10 @@ test("without the tissue maps nothing runs, and the status says what is missing"
 
 test("a local store folder works like a store URL", async ({ page }) => {
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   await page.locator("#imageInput").setInputFiles([maps.FA.path, ...tissuePaths]);
   await page.locator("#age").fill(String(subject.age));
   await page.locator("#sex").selectOption(subject.sex);
-  await page.locator("#advancedSettings > summary").click();
   await page.locator("#storeFolder").setInputFiles(join(dir, "store"));
   await expect(page.locator("#storeInfo")).toContainText("store ·");
   await runToEnd(page);
@@ -222,6 +222,7 @@ test("a map with nothing to score is skipped and named; the others are still sco
 
 test("a file name that names both a marker and a tissue map is left for the user to choose", async ({ page }, testInfo) => {
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   const path = testInfo.outputPath("sub-01_space-FA_label-WM_probseg.nii");
   await writeFile(path, tissue.probWM.bytes);
   await page.locator("#imageInput").setInputFiles(path);
@@ -246,10 +247,10 @@ for (const layout of ["ras", "minc", "las"]) {
     const path = testInfo.outputPath(`sub-03_${layout}_FA.nii`);
     await writeFile(path, map.bytes);
     await page.goto("./");
+    await page.locator("#modeMaps").check(); // raw mode is the default
     await page.locator("#imageInput").setInputFiles([path, ...tissuePaths]);
     await page.locator("#age").fill(String(subject.age));
     await page.locator("#sex").selectOption(subject.sex);
-    await page.locator("#advancedSettings > summary").click();
     await page.locator("#storeUrl").fill(storeUrl);
     await page.locator("#storeUrl").dispatchEvent("change");
     await runToEnd(page);
@@ -449,6 +450,7 @@ test("a background outside the maps' field of view is refused", async ({ page },
   const path = testInfo.outputPath("elsewhere_T1w.nii");
   await writeFile(path, syntheticStructural(200));
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   await page.locator("#imageInput").setInputFiles(maps.FA.path);
   await page.locator("#backgroundInput").setInputFiles(path);
   await expect(page.locator("#statusText")).toHaveClass(/error/);
@@ -460,10 +462,23 @@ test("a background is shown on its own before any run", async ({ page }, testInf
   const path = testInfo.outputPath("sub-01_FLAIR.nii");
   await writeFile(path, syntheticStructural());
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   await page.locator("#backgroundInput").setInputFiles(path);
   await expect(page.locator("#statusText")).toContainText("Background sub-01_FLAIR.nii loaded");
   await expect(page.locator("#emptyState")).toBeHidden();
   await page.locator("#clearBackgroundButton").click();
+  await expect(page.locator("#emptyState")).toBeVisible();
+});
+
+test("raw mode shows the T1 as soon as it is uploaded", async ({ page }, testInfo) => {
+  const path = testInfo.outputPath("sub-01_T1w.nii");
+  await writeFile(path, syntheticStructural());
+  await page.goto("./");
+  await expect(page.locator("#emptyState")).toBeVisible();
+  await page.locator("#rawInput").setInputFiles(path);
+  await expect(page.locator("#emptyState")).toBeHidden();
+  await expect(page.locator("#technicalLog")).toContainText("T1 sub-01_T1w.nii shown as uploaded");
+  await page.locator("#clearRawButton").click();
   await expect(page.locator("#emptyState")).toBeVisible();
 });
 
@@ -493,10 +508,10 @@ test.describe("persistent cache", () => {
     });
     const run = async () => {
       await page.goto("./");
+      await page.locator("#modeMaps").check(); // raw mode is the default
       await page.locator("#imageInput").setInputFiles([maps.FA.path, ...tissuePaths]);
       await page.locator("#age").fill(String(subject.age));
       await page.locator("#sex").selectOption(subject.sex);
-      await page.locator("#advancedSettings > summary").click();
       await page.locator("#storeUrl").fill(base);
       await page.locator("#storeUrl").dispatchEvent("change");
       await runToEnd(page);
@@ -518,6 +533,7 @@ test.describe("persistent cache", () => {
 
 test("the automation operation scores maps from a given store", async ({ page }) => {
   await page.goto("./");
+  await page.locator("#modeMaps").check(); // raw mode is the default
   await page.locator("#neurodesk-input-transfer").setInputFiles([...markers.map((m) => maps[m].path), ...tissuePaths]);
   const report = await page.evaluate(async (storeUrl) => {
     const automation = globalThis.neurodeskAutomation;

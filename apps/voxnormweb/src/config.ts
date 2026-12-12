@@ -17,13 +17,21 @@ export const Z_DISPLAY_LIMIT = 3;
 /** Bounds of a user-set display limit. */
 export const Z_LIMIT_RANGE = Object.freeze({ min: 0.5, max: 20 });
 
+/** The default thread budget for raw-data preprocessing (at most what the device reports). */
+export const DEFAULT_THREADS = 8;
+
+/** The Threads box's default: DEFAULT_THREADS, or fewer when the device reports fewer. */
+export function defaultThreads(hardware: number): number {
+  return Math.min(DEFAULT_THREADS, Number.isInteger(hardware) && hardware >= 1 ? hardware : 1);
+}
+
 /**
  * A thread budget for raw-data preprocessing (Advanced settings → Threads): a whole number from 1
- * to the threads the device reports, or null. An empty box means the default, all of them.
+ * to the threads the device reports, or null. An empty box means the default (defaultThreads).
  */
 export function parseThreads(text: string, hardware: number): number | null {
   const most = Number.isInteger(hardware) && hardware >= 1 ? hardware : 1;
-  if (text.trim() === "") return most;
+  if (text.trim() === "") return defaultThreads(most);
   const value = Number(text.trim());
   return Number.isInteger(value) && value >= 1 && value <= most ? value : null;
 }

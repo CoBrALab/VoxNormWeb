@@ -29,11 +29,11 @@ test.describe("whole subject", () => {
     const inputs = await session.writeInputs(testInfo.outputPath("inputs"));
     const files = [...session.scored.map((marker) => inputs[marker]), inputs.probCSF, inputs.probWM];
     await page.goto("/");
+    await page.locator("#modeMaps").check(); // raw mode is the default
     await page.locator("#imageInput").setInputFiles(files);
     await expect(page.locator("#mapList select")).toHaveCount(files.length);
     await page.locator("#age").fill(String(session.age));
     await page.locator("#sex").selectOption(session.sex);
-    await page.locator("#advancedSettings > summary").click();
     await page.locator("#storeUrl").fill(`http://127.0.0.1:${server.address().port}/`);
     await page.locator("#storeUrl").dispatchEvent("change");
     await expect(page.locator("#runButton")).toBeEnabled();

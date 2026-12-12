@@ -4,8 +4,9 @@
 //        bytes; settings.threads, the thread budget; settings.synthsegVoxelSizeMm and
 //        settings.keepIntermediate (testing only)
 //   out: { step: { id, state, seconds } } and { log } while it runs,
-//        then { result: { maps, timings, intermediate? } } (volumes as NIfTI bytes, transforms as
-//        text) or { error }
+//        then { result: { maps, native, timings, intermediate? } } (volumes as NIfTI bytes,
+//        transforms as text; native: what native-worker.js takes the z-maps back to the T1 with)
+//        or { error }
 import { runRawPipeline, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { browserTools } from "./browser-tools.js";
 
@@ -22,9 +23,11 @@ self.onmessage = async ({ data: { urls, inputs, templates, settings = {} } }) =>
     });
     const nifti = (volumes) => Object.fromEntries(Object.entries(volumes).map(([name, value]) => [name, typeof value === "string" || value instanceof Uint8Array ? value : writeNifti(value)]));
     const maps = nifti(result.maps);
+    const native = { ...result.native, t1: writeNifti(result.native.t1), t1Mask: writeNifti(result.native.t1Mask) };
     const intermediate = settings.keepIntermediate ? nifti(result.intermediate) : undefined;
-    const buffers = [...Object.values(maps), ...Object.values(intermediate ?? {})].filter((v) => v instanceof Uint8Array).map((bytes) => bytes.buffer);
-    self.postMessage({ result: { maps, timings: result.timings, plan: result.plan, intermediate } }, [...new Set(buffers)]);
+    // The inverse warp is also an intermediate: it is copied, not transferred.
+    const buffers = [...Object.values(maps), native.t1, native.t1Mask, ...Object.values(intermediate ?? {})].filter((v) => v instanceof Uint8Array && v !== result.native.warpInverse).map((bytes) => bytes.buffer);
+    self.postMessage({ result: { maps, native, timings: result.timings, plan: result.plan, intermediate } }, [...new Set(buffers)]);
   } catch (error) {
     self.postMessage({ error: error?.message ?? String(error) });
   }

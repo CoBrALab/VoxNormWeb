@@ -48,9 +48,9 @@ export function spacing(affine) {
 /**
  * Uncompressed NIfTI-1 bytes: float32, or uint8 when `type` is "uint8". The sform and the qform
  * both hold the affine (the qform up to its rotation-only form), so readers that prefer either
- * agree.
+ * agree. `zscore` marks the image as z-scores (NIFTI_INTENT_ZSCORE), as the scored z-maps are.
  */
-export function writeNifti(volume, { type = "float32" } = {}) {
+export function writeNifti(volume, { type = "float32", zscore = false } = {}) {
   const { dims, affine, frames = 1 } = volume;
   const bytesPer = type === "uint8" ? 1 : 4;
   const voxOffset = 352;
@@ -63,6 +63,10 @@ export function writeNifti(volume, { type = "float32" } = {}) {
   view.setInt16(72, 8 * bytesPer, true);
   const { quatern, offset, qfac, pixdim } = quaternion(affine);
   [qfac, ...pixdim, 1, 1, 1, 1].forEach((p, i) => view.setFloat32(76 + 4 * i, p, true));
+  if (zscore) {
+    view.setInt16(68, 5, true); // intent_code: NIFTI_INTENT_ZSCORE
+    new Uint8Array(buffer, 328, 16).set(new TextEncoder().encode("z-score"));
+  }
   view.setFloat32(108, voxOffset, true);
   view.setFloat32(112, 1, true); // scl_slope
   view.setUint8(123, 2 | 8); // xyzt_units: NIFTI_UNITS_MM | NIFTI_UNITS_SEC

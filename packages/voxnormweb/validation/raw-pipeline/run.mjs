@@ -44,7 +44,6 @@ const inputs = {
   bval: await readFile(join(session, "dwi", `${main}.bval`), "utf8"),
   bvec: await readFile(join(session, "dwi", `${main}.bvec`), "utf8"),
   phaseEncodingDirection: sidecar.PhaseEncodingDirection,
-  totalReadoutTime: sidecar.TotalReadoutTime,
   correction,
   ...(reverse && correction === "reverse" ? { reverseB0: await read(ext(reverse)), reverseBval: await readFile(join(session, "dwi", `${reverse}.bval`), "utf8") } : {}),
 };
@@ -61,7 +60,7 @@ const say = (line) => {
   log.push(line);
   console.log(line);
 };
-say(`main ${main}; reverse ${reverse ?? "none"}; correction ${correction}; PE ${inputs.phaseEncodingDirection}; readout ${inputs.totalReadoutTime}`);
+say(`main ${main}; reverse ${reverse ?? "none"}; correction ${correction}; PE ${inputs.phaseEncodingDirection}`);
 const tools = await nodeTools({ threads: Number(process.env.THREADS) || undefined, onLog: () => {} });
 const started = performance.now();
 const result = await runRawPipeline({

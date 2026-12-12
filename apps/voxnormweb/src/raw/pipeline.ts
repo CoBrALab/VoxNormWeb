@@ -6,6 +6,7 @@ import denoiseWorker from "@neurodesk/ants-denoise/worker?worker&url";
 import n4Worker from "@neurodesk/sdc/syn/n4-worker?worker&url";
 import fieldFit from "@neurodesk/sdc/field-fit.wasm?url";
 import fitWorker from "./fit-worker.js?worker&url";
+import nativeWorker from "./native-worker.js?worker&url";
 import dtifitWorker from "./dtifit-worker.js?worker&url";
 import templateT1 from "../../assets/UKB_template_T1.nii.gz?url";
 import templateFa from "../../assets/UKB_template_FA.nii.gz?url";
@@ -23,6 +24,8 @@ export type Templates = Record<TemplateRole, Uint8Array>;
 export interface RawResult {
   /** UK Biobank-space maps (FA, MD, ICVF, ISOVF, OD, probCSF, probWM, mask, t1) as NIfTI bytes. */
   maps: Record<string, Uint8Array>;
+  /** What runNativeWorker takes the z-maps back to the T1 with: the processed T1 and its mask (NIfTI bytes), the UKB → T1 affine text and the inverse warp. */
+  native: NativeInputs;
   timings: Record<string, number>;
   /** With ?keepIntermediate: every intermediate (NIfTI bytes, or transform text), for validation. */
   intermediate?: Record<string, Uint8Array | string>;
@@ -114,5 +117,59 @@ export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog
       reject(new Error(event.message || "The pipeline worker failed."));
     };
     worker.postMessage({ urls: urls(), inputs, templates, settings: { ...testSettings(), threads } });
+  });
+}
+
+export interface NativeInputs {
+  t1: Uint8Array;
+  t1Mask: Uint8Array;
+  affine: string;
+  warpInverse: Uint8Array;
+}
+
+/** A raw run's z-maps on the subject's T1 (native-worker.js), as NIfTI bytes. */
+export interface NativeResult {
+  view: {
+    /** The T1 turned rigidly into UKB orientation, at its own voxel size. */
+    t1: Uint8Array;
+    /** On view.t1's grid: 1 + the flat index of the UKB voxel each voxel maps to, 0 outside. */
+    ukbVoxel: Uint8Array;
+    /** Marker → z-map on a 2 mm grid of the view's extent. */
+    zmaps: Record<string, Uint8Array>;
+  };
+  /** Marker → z-map at 2 mm on the T1's orientation and extent (.nii.gz, z-score intent). */
+  native: { zmaps: Record<string, Uint8Array> };
+}
+
+/** Takes the scored z-maps (marker → NIfTI bytes on the UKB 2 mm grid) back to the T1 in a worker. */
+export function runNativeWorker({ native, ukb, zmaps, threads, signal }: {
+  native: NativeInputs;
+  ukb: Uint8Array;
+  zmaps: Record<string, Uint8Array>;
+  threads: number;
+  signal: AbortSignal;
+}): Promise<NativeResult> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const worker = new Worker(new URL(nativeWorker, location.href), { type: "module" });
+    const finish = () => {
+      worker.terminate();
+      signal.removeEventListener("abort", abort);
+    };
+    const abort = () => {
+      finish();
+      reject(signal.reason ?? new DOMException("Cancelled", "AbortError"));
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    worker.onmessage = ({ data }) => {
+      finish();
+      if (data.error !== undefined) reject(new Error(data.error));
+      else resolve(data.result as NativeResult);
+    };
+    worker.onerror = (event) => {
+      finish();
+      reject(new Error(event.message || "The native-view worker failed."));
+    };
+    worker.postMessage({ greedyThreads: urls().greedyThreads, threads, native, ukb, zmaps });
   });
 }
