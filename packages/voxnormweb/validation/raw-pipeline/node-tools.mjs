@@ -38,8 +38,10 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
   const { fitDtifit } = await load("noddi/src/dtifit.js");
   const { loadNoddi } = await load("noddi/src/wasm.js");
   const { runNiimath } = await load("dwi2trx/src/node-runner.js");
-  // GREEDY_DIR: another greedy package (e.g. a neurodesk/webapps checkout newer than the vendored tag).
-  const { loadGreedySingleThread } = await import(new URL("src/single.js", process.env.GREEDY_DIR ? dirUrl(process.env.GREEDY_DIR) : pkg("greedy/")).href);
+  // GREEDY_DIR: another greedy package (e.g. a neurodesk/webapps checkout newer than the vendored tag),
+  // for the T1 and FA registrations and SyN-SDC alike.
+  const greedyDir = process.env.GREEDY_DIR ? dirUrl(process.env.GREEDY_DIR) : null;
+  const { loadGreedySingleThread } = await import(new URL("src/single.js", greedyDir ?? pkg("greedy/")).href);
   const { readVolume, writeNifti } = await import("../../src/pipeline/volume.js");
 
   const nocsfModel = await readFile(join(brainExtraction.defaultCacheDir(), SYNTHSTRIP_NOCSF_MODEL.filename));
@@ -123,20 +125,29 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       return Float32Array.from(out.field);
     },
     // SyN-SDC (sdcflows' fieldmap-less correction) with the T1; the field in Hz on the series' grid.
-    // SDC_DIR: another sdc package (e.g. a webapps branch); SDC_REGISTRATION: 'ants' (default) or 'greedy'.
+    // SDC_DIR: another sdc package (e.g. a webapps branch); SDC_REGISTRATION: 'greedy' (default, as the
+    // app) or 'ants' (sdcflows' registrations, with the distortion prior).
     async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
       const sdcDir = process.env.SDC_DIR ? dirUrl(process.env.SDC_DIR) : pkg("sdc/").href;
       const sdcLoad = (path) => import(new URL(path, sdcDir).href);
       const syn = await sdcLoad("src/syn/node.js");
-      const { correctSusceptibility } = await sdcLoad("src/syn/pipeline.js");
+      const { correctSusceptibility, REGISTRATIONS } = await sdcLoad("src/syn/pipeline.js");
       const { outputNames: sdcNames } = await sdcLoad("src/syn/outputs.js");
-      await syn.downloadPrior();
+      const registration = process.env.SDC_REGISTRATION || "greedy";
+      // An sdc from before neurodesk/webapps#1058 has only the ANTs route: say so rather than fail later.
+      if (!(REGISTRATIONS ?? ["ants"]).includes(registration)) {
+        throw new Error(`The sdc package at ${sdcDir} has no '${registration}' SyN-SDC registration; set SDC_REGISTRATION=ants or point SDC_DIR at an sdc with it.`);
+      }
+      if (registration === "ants") await syn.downloadPrior();
+      const runtime = await syn.nodeRuntime({ workers: Math.min(threads, 8) });
+      // With GREEDY_DIR, run SyN-SDC's greedy calls on that build too (in this thread, one at a time,
+      // as the sdc runtime's own threads do), not on the greedy the sdc package resolves.
+      if (greedyDir && registration === "greedy") runtime.greedy = await greedyRunner(greedyDir, greedy);
       const result = await correctSusceptibility({
-        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask,
-        prior: await syn.readPrior(syn.defaultPriorDirectory()),
-        ...(process.env.SDC_REGISTRATION ? { registration: process.env.SDC_REGISTRATION } : {}),
+        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration,
+        ...(registration === "ants" ? { prior: await syn.readPrior(syn.defaultPriorDirectory()) } : {}),
         phaseEncodingDirection, totalReadoutTime,
-        runtime: await syn.nodeRuntime({ workers: Math.min(threads, 8) }),
+        runtime,
         // The sdc package reports { stage, done?, total? }: log each stage once, and its count when done.
         onProgress: ({ stage, done, total }) => (!total || done === total) && onLog(`SyN-SDC: ${stage}${total ? ` ${done}/${total}` : ""}`),
       });
@@ -154,5 +165,24 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       const maps = await fitVolume({ input: fitInput({ volume, bvals, bvecs }), mask: Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0)), tensorFit: "ols", noddi: true, method: "amico", spawn, workers: threads });
       return { ICVF: maps.noddi.ICVF, ISOVF: maps.noddi.ISOVF, OD: maps.noddi.OD };
     },
+  };
+}
+
+/**
+ * runtime.greedy for the sdc pipeline from another greedy package: the methods its Node worker
+ * thread maps (sdc's src/syn/node-tool-worker.js), run in this thread on an already loaded `api`.
+ */
+async function greedyRunner(greedyDir, api) {
+  const greedy = await import(new URL("src/index.js", greedyDir).href);
+  const methods = {
+    multichannelAffine: greedy.registerMultichannelAffineGreedy,
+    multichannelSvf: greedy.registerMultichannelSvfGreedy,
+    resliceAffine: greedy.resliceAffineGreedy,
+    resliceChain: greedy.resliceChainGreedy,
+  };
+  return async (method, args, { signal } = {}) => {
+    signal?.throwIfAborted();
+    if (!methods[method]) throw new Error(`The greedy package at ${greedyDir} has no SyN-SDC method ${method}.`);
+    return methods[method]({ api, ...args });
   };
 }

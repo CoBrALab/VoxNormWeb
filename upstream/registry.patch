@@ -1,6 +1,6 @@
 diff --git a/.changeset/voxnormweb.md b/.changeset/voxnormweb.md
 new file mode 100644
-index 000000000..b92a3dd42
+index 000000000..21664ab56
 --- /dev/null
 +++ b/.changeset/voxnormweb.md
 @@ -0,0 +1,8 @@
@@ -13,10 +13,10 @@ index 000000000..b92a3dd42
 +
 +`@neurodesk/voxnormweb` holds the store reader, the float64 kernel and the image I/O the app scores with, and a command line that runs them on a local model store folder: `voxnormweb --store STORE --age 72 --sex female --prob-csf probCSF.nii.gz --prob-wm probWM.nii.gz FA.nii.gz MD.nii.gz` writes the same files as the app, and `voxnormweb self-check` scores a generated store. It has no release yet; one follows the public model store.
 diff --git a/docs/architecture/offline-executables.md b/docs/architecture/offline-executables.md
-index 5e01dce1f..c725da8e8 100644
+index 23180a2d7..4876ece2a 100644
 --- a/docs/architecture/offline-executables.md
 +++ b/docs/architecture/offline-executables.md
-@@ -113,6 +113,7 @@ Paths in this table are relative to the repository root. Existing implementation
+@@ -114,6 +114,7 @@ Paths in this table are relative to the repository root. Existing implementation
  | `mri2vid` | Volume-to-video conversion | `packages/mri2vid/bin/mri2vid.js` runs the app's readers, series selection and frame pipeline from `packages/mri2vid`, draws frames into buffers and encodes VP9 with libvpx (libav.js WebAssembly) into the app's muxers; `exes/node-cli` packages it for Linux x64, Windows x64 and macOS arm64. Its release check holds frame count, size, timing and key frames to the recorded Chromium videos. WebM frame PSNR compares with both recorded browser frames and rendered source; MP4 frame PSNR compares with rendered source. Windowing, rotation and stretching remain web-only; MP4 is VP9, not H.264. |
  | `reproin` | ReproIn DICOM to BIDS conversion | `reproinx` (rordenlab/reproin-rs) runs the app's Rust post-pass with native dcm2niix; reproin-rs builds and releases it. `packages/reproin/release.json` pins its release assets (`tag`, sha256, bytes), which Standalone links; `apps/reproin/validation/cli-check.mjs` compares its output with the web app's ZIP. The macOS binaries are unsigned (the instructions clear the quarantine flag); signing and notarization in reproin-rs remain a follow-up. |
  | `surfannotate` | No default batch equivalent | Manual surface ROI drawing and vertex selection. Excluded from this rollout. |
@@ -25,10 +25,10 @@ index 5e01dce1f..c725da8e8 100644
  | `dicomview` | No default batch equivalent | Interactive DICOM browsing. Its batch steps already ship as command lines: dcm2niix for conversion and dicompare for protocol summaries and checks. |
  | `pipeline-builder` | No default batch equivalent | Writes NeuroFlow workflows rather than processing images. `neuroflow-mcp` validates and runs exported workflows from the command line. |
 diff --git a/registry/app-information.yml b/registry/app-information.yml
-index 7f0fc63be..5d3fb80f2 100644
+index c4d880176..bf7bf47d8 100644
 --- a/registry/app-information.yml
 +++ b/registry/app-information.yml
-@@ -4027,3 +4027,125 @@ apps:
+@@ -4071,3 +4071,116 @@ apps:
          title: NiiVue
          reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
          url: https://github.com/niivue/niivue
@@ -44,7 +44,7 @@ index 7f0fc63be..5d3fb80f2 100644
 +      - { name: SynthSeg 2.0 (ONNX, WebGPU), url: https://github.com/BBillot/SynthSeg, role: tissue probabilities }
 +      - { name: ANTs N4 and DenoiseImage (WebAssembly), url: https://github.com/ANTsX/ANTs, role: T1 bias correction and denoising }
 +      - { name: PyHySCO 0.0.4 (WebAssembly port), url: https://github.com/ahjulian/PyHySCO, role: susceptibility correction with a reverse phase-encoding image }
-+      - { name: sdcflows 2.17.1 SyN-SDC (JavaScript and WebAssembly port), url: https://github.com/nipreps/sdcflows, role: susceptibility correction from the T1 }
++      - { name: sdcflows 2.17.1 SyN-SDC (JavaScript and WebAssembly port), url: https://github.com/nipreps/sdcflows, role: susceptibility correction from the T1, with greedy registration (no distortion prior) }
 +      - { name: MindGrab (brainchop), url: https://github.com/neuroneural/brainchop, role: EPI brain mask for SyN-SDC }
 +      - { name: shoreline (Rust and WebAssembly), url: https://github.com/PennLINC/qsiprep, role: eddy-current and motion correction }
 +      - { name: BET (WebAssembly), url: https://github.com/Bostrix/FSL-BET2, role: DWI brain mask }
@@ -102,15 +102,6 @@ index 7f0fc63be..5d3fb80f2 100644
 +        reference: "Wang S, Peterson DJ, Gatenby JC, Li W, Grabowski TJ, Madhyastha TM. Evaluation of field map and nonlinear registration methods for correction of susceptibility artifacts in diffusion MRI. Frontiers in Neuroinformatics. 2017;11:17."
 +        doi: 10.3389/fninf.2017.00017
 +      - group: Distortion correction
-+        title: "Distortion atlas (SyN-SDC prior)"
-+        reference: "Treiber JM, White NS, Steed TC, et al. Characterization and correction of geometric distortions in 814 diffusion weighted images. PLoS ONE. 2016;11(3):e0152472."
-+        doi: 10.1371/journal.pone.0152472
-+      - group: Distortion correction
-+        title: "ANTs SyN"
-+        reference: "Avants BB, Epstein CL, Grossman M, Gee JC. Symmetric diffeomorphic image registration with cross-correlation: evaluating automated labeling of elderly and neurodegenerative brain. Medical Image Analysis. 2008;12(1):26\u201341."
-+        doi: 10.1016/j.media.2007.06.004
-+        code: https://github.com/ANTsX/ANTs
-+      - group: Distortion correction
 +        title: "MindGrab"
 +        reference: "Fani A, Doan M, Le I, et al. MindGrab for BrainChop: fast and accurate skull stripping for command line and browser. arXiv. 2025."
 +        url: https://arxiv.org/abs/2506.11860
@@ -155,13 +146,13 @@ index 7f0fc63be..5d3fb80f2 100644
 +        reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
 +        url: https://github.com/niivue/niivue
 diff --git a/registry/apps.yml b/registry/apps.yml
-index 3beb11bb5..9f32c41fb 100644
+index 2ef0e2b83..6f37c98a4 100644
 --- a/registry/apps.yml
 +++ b/registry/apps.yml
-@@ -2490,3 +2490,28 @@ apps:
+@@ -2515,3 +2515,28 @@ apps:
        shared_runtime: false
        browser_test: true
-       release: true
+       release: false
 +  - id: voxnormweb
 +    path: voxnormweb
 +    catalog: neuro
@@ -188,31 +179,27 @@ index 3beb11bb5..9f32c41fb 100644
 +      browser_test: true
 +      release: false
 diff --git a/registry/offline-assets.lock.json b/registry/offline-assets.lock.json
-index cbf5c243c..831444c1e 100644
+index 5ea87d589..239e750e3 100644
 --- a/registry/offline-assets.lock.json
 +++ b/registry/offline-assets.lock.json
-@@ -9828,6 +9828,14 @@
-       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/d11659e962e0cd2fb7bdcf40d7eee030e7354b78/limbstack/models/musclemap-wholebody-v1.4-fp32.onnx",
-       "https://huggingface.co/datasets/sbollmann/neurodesk-webapps-assets/resolve/09599eb2e065662debc491435eadc56b3bb6da11/musclemap/musclemap-leg-v0.0-fp32.onnx",
-       "https://huggingface.co/datasets/sbollmann/neurodesk-webapps-assets/resolve/09599eb2e065662debc491435eadc56b3bb6da11/musclemap/musclemap-forearm-v0.0-fp32.onnx"
+@@ -9832,6 +9832,10 @@
+     "tractstudio": [
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/251637c4e003d4841ea3e28a583bca7dc264a610/disconnectome/tracts/enigma_display.trx",
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/544f1362f367355e61a85e0694f5075aba2792b6/reg/templates/MNI152_T1_1mm_brain.nii.gz"
 +    ],
 +    "voxnormweb": [
 +      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/9b298dcfacc708cce6d79a6b6aa161a8acaefcf9/synthstrip/models/synthstrip-nocsf-browser.onnx",
-+      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/356a4adbce52cf9052d61ef90b14ba263e7c25e9/synthseg/models/synthseg-2.0.onnx",
-+      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/fmap_atlas.nii.gz",
-+      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/fmap_atlas_2_MNI152NLin2009cAsym_affine.mat",
-+      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/tpl-MNI152NLin2009cAsym_res-01_T1w.nii.gz",
-+      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/tpl-MNI152NLin2009cAsym_res-01_desc-brain_mask.nii.gz"
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/356a4adbce52cf9052d61ef90b14ba263e7c25e9/synthseg/models/synthseg-2.0.onnx"
      ]
    }
  }
 diff --git a/registry/offline-assets.sources.json b/registry/offline-assets.sources.json
-index 4120d1bfc..c13670c1f 100644
+index 71e07a52b..a9abb1057 100644
 --- a/registry/offline-assets.sources.json
 +++ b/registry/offline-assets.sources.json
-@@ -10221,6 +10221,50 @@
-         "sha256": "a26c0547fd70eea60025b7cb77084f392725a22e6baf6c748f3d7dc066d44d8f",
-         "bytes": 53665289
+@@ -10235,6 +10235,22 @@
+         "bytes": 3219212,
+         "kind": "example"
        }
 +    ],
 +    "voxnormweb": [
@@ -229,55 +216,27 @@ index 4120d1bfc..c13670c1f 100644
 +        "bytes": 52983030,
 +        "kind": "model",
 +        "license": "Apache-2.0"
-+      },
-+      {
-+        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/fmap_atlas.nii.gz",
-+        "sha256": "72b8d2cc7ff3324f3bfaf52712bc191256e795bcff5ee168563b89e584aa40bb",
-+        "bytes": 5801500,
-+        "kind": "model",
-+        "license": "CC-BY-4.0"
-+      },
-+      {
-+        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/fmap_atlas_2_MNI152NLin2009cAsym_affine.mat",
-+        "sha256": "588820bdaefab4f98c42b3a394c7c975ad9764bc5d8b095718f47419a9ea6ffc",
-+        "bytes": 193,
-+        "kind": "model",
-+        "license": "Apache-2.0"
-+      },
-+      {
-+        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/tpl-MNI152NLin2009cAsym_res-01_T1w.nii.gz",
-+        "sha256": "1f27aabea9f7183dc0c69dafa71e1787b921ca778d655d9c1bf302b273d5627a",
-+        "bytes": 13685075,
-+        "kind": "model",
-+        "license": "LicenseRef-MNI152NLin2009cAsym"
-+      },
-+      {
-+        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/4c6c9e8efd8a1f4d110501f6fe30a10029bec570/sdc/prior/tpl-MNI152NLin2009cAsym_res-01_desc-brain_mask.nii.gz",
-+        "sha256": "e40bb1816736504d4c25abc243c1c8503df1d308f64c048318aa4b829e09a7ae",
-+        "bytes": 159538,
-+        "kind": "model",
-+        "license": "LicenseRef-MNI152NLin2009cAsym"
 +      }
      ]
    },
    "exclusions": [],
 diff --git a/registry/standalone-exceptions.json b/registry/standalone-exceptions.json
-index 4c0a4aa85..69ab88420 100644
+index 06232196d..616744333 100644
 --- a/registry/standalone-exceptions.json
 +++ b/registry/standalone-exceptions.json
-@@ -25,5 +25,6 @@
-   "aria-report": "interactive ARIA-E and ARIA-H clinical-research review workspace requiring visual radiologist confirmation of candidates, Barkhof BGTS scoring, and SHIVA-CMB v5 CC BY-NC-SA 4.0 weights; no standalone CLI is published",
+@@ -26,5 +26,6 @@
    "hippunfold": "browser-local HippUnfold v2.4.1 unfolding workspace with full offline desktop bundle (all 15 ONNX folds, CITI168/UPenn templates, and multihist7sgi atlas); upstream BIDS batch processing runs via khanlab/hippunfold:v2.4.1 and packages/hippunfold/test/reference/parity.test.js validates the browser ONNX/WASM/Rust pipeline against upstream v2.4.1; no separate portable CLI archive is packaged",
    "phantomkit": "browser-native MRI and PET phantom QA workspace (ANTs 2.6.2 WASM rigid registration, vial atlas overlay verification, and Pyodide SciPy relaxometry and calibration); command-line and full MRtrix3/FSL DWI batch processing is provided upstream by Australian-Imaging-Service/phantomkit (pip/Docker)",
--  "limbstack": "multi-engine interactive browser pipeline (PyHySCO, Shoreline, Greedy, MuscleMap ONNX); core library is exposed via @neurodesk/limbstack"
-+  "limbstack": "multi-engine interactive browser pipeline (PyHySCO, Shoreline, Greedy, MuscleMap ONNX); core library is exposed via @neurodesk/limbstack",
+   "limbstack": "multi-engine interactive browser pipeline (PyHySCO, Shoreline, Greedy, MuscleMap ONNX); core library is exposed via @neurodesk/limbstack",
+-  "tractstudio": "interactive browser-native tractography visualization, manual streamline editing (picking, spherical brush, screen-space lasso, ROI dissection), geometric QC, and along-tract quantification workspace; batch tractogram conversion and filtering are handled upstream by MRtrix3, DIPY, and Scilpy"
++  "tractstudio": "interactive browser-native tractography visualization, manual streamline editing (picking, spherical brush, screen-space lasso, ROI dissection), geometric QC, and along-tract quantification workspace; batch tractogram conversion and filtering are handled upstream by MRtrix3, DIPY, and Scilpy",
 +  "voxnormweb": "packages/voxnormweb/bin/voxnormweb.js scores a local model store folder; a release waits on a public model store"
  }
 diff --git a/registry/standalone.json b/registry/standalone.json
-index 08d14b170..0b570b207 100644
+index ab3d509a7..2e6b48e0a 100644
 --- a/registry/standalone.json
 +++ b/registry/standalone.json
-@@ -3523,6 +3523,13 @@
+@@ -3530,6 +3530,13 @@
        "assets": [],
        "downloads": [],
        "containers": []
@@ -292,7 +251,7 @@ index 08d14b170..0b570b207 100644
    }
  }
 diff --git a/scripts/lib/e2e-test-data.mjs b/scripts/lib/e2e-test-data.mjs
-index 732be8e8e..313924797 100644
+index 732be8e8e..dc0772915 100644
 --- a/scripts/lib/e2e-test-data.mjs
 +++ b/scripts/lib/e2e-test-data.mjs
 @@ -248,6 +248,11 @@ export const unpublished = {
@@ -308,7 +267,7 @@ index 732be8e8e..313924797 100644
  
  // With `cpu`, only the app's CPU subset; for an app without one, nothing.
 diff --git a/test/app-information.test.mjs b/test/app-information.test.mjs
-index 80bb03317..837294abd 100644
+index 7b0efe62d..7e7e5434d 100644
 --- a/test/app-information.test.mjs
 +++ b/test/app-information.test.mjs
 @@ -72,6 +72,7 @@ const REQUIRED_METHODS = {
