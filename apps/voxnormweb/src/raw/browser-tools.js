@@ -28,13 +28,8 @@ import { loadNoddi } from "@neurodesk/noddi";
 import noddiWasm from "@neurodesk/noddi/wasm?url";
 import { fitVolume } from "@neurodesk/noddi/fit-pool";
 import * as greedySingle from "@neurodesk/greedy/wasm-single";
-import {
-  loadGreedy,
-  registerMultichannelAffineGreedy,
-  registerMultichannelSvfGreedy,
-  resliceAffineGreedy,
-  resliceChainGreedy,
-} from "@neurodesk/greedy";
+import * as greedyModule from "@neurodesk/greedy";
+import { createGreedyRunner } from "@neurodesk/voxnormweb/pipeline/greedy-runner";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
 import { readVolume, writeNifti } from "@neurodesk/voxnormweb/pipeline";
@@ -74,25 +69,6 @@ async function synthsegMaxVoxels() {
 }
 
 /**
- * runtime.greedy for @neurodesk/sdc's greedy backend on an already loaded greedy `api`: the methods
- * that backend calls, mapped as @neurodesk/greedy/worker maps them. The calls run in this worker,
- * one at a time; cancelling a run terminates this worker and so ends any call in progress.
- */
-function greedySyn(api) {
-  const methods = {
-    multichannelAffine: registerMultichannelAffineGreedy,
-    multichannelSvf: registerMultichannelSvfGreedy,
-    resliceAffine: resliceAffineGreedy,
-    resliceChain: resliceChainGreedy,
-  };
-  return async (method, args, { signal } = {}) => {
-    signal?.throwIfAborted();
-    if (!methods[method]) throw new Error(`SyN-SDC asked greedy for ${method}, which this app does not map.`);
-    return methods[method]({ api, ...args });
-  };
-}
-
-/**
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, bet, mindgrab, fitWorker,
  *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
@@ -106,7 +82,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
   // The threaded build's thread pool lives as long as this worker; one thread runs the
   // single-threaded build, which gives the same bytes (greedy's reductions do not depend on threads).
   const greedy = plan.greedy > 1
-    ? await loadGreedy(urls.greedyThreads, plan.greedy)
+    ? await greedyModule.loadGreedy(urls.greedyThreads, plan.greedy)
     : await greedySingle.default().then(() => greedySingle);
   const { default: createN4Module } = await import(/* @vite-ignore */ urls.n4Module);
   const n4 = await createN4({ createModule: createN4Module, buildArguments: a01N4Arguments, onLog });
@@ -193,12 +169,15 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
     // SyN-SDC with the T1; the field in Hz on the series' grid. The EPI mask is MindGrab's, as in Node.
     // Greedy runs the registrations (@neurodesk/sdc's registration: "greedy", webapps#1058), with no
     // distortion prior. Two of browserRuntime's hooks are replaced:
-    // - greedy: browserRuntime runs each call in a single-threaded worker; here the calls run on this
-    //   worker's threaded build (plan.greedy threads), whose results do not depend on the thread count.
-    // - denoise: the T1 comes already N4-corrected and denoised (pipeline index.js), so SyN-SDC's
-    //   anatomical DenoiseImage passes it through.
-    // The N4 of the mean b0 (the EPI reference) and the field fit stay single-threaded (no threaded
-    // builds). browserRuntime still asks for the ANTs worker URL, which greedy leaves unused.
+    // - greedy: browserRuntime runs each call in a single-threaded worker; here the calls run in this
+    //   worker on the `greedy` above, as the T1-to-UKB registrations do: the threaded build with
+    //   plan.greedy threads, or the single-threaded build when plan.greedy is 1. Both give the same bytes.
+    //   Cancelling a run terminates this whole worker (pipeline.ts), which ends a call in progress.
+    // - denoise: the T1 comes already N4-corrected and denoised (pipeline index.js), so SyN-SDC masks
+    //   and clips it without denoising it again.
+    // The N4 of the mean b0 (the EPI reference), the field fit and the unwarp stay single-threaded (no
+    // threaded builds). browserRuntime still requires the registration (ANTs) and denoise worker URLs,
+    // which these replacements leave unused.
     async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
       const mindgrab = async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask;
       const runtime = {
@@ -210,7 +189,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
           fieldFit: urls.fieldFit,
           mindgrab,
         })),
-        greedy: greedySyn(greedy),
+        greedy: createGreedyRunner(greedyModule, greedy),
         denoise: async (image) => image,
       };
       const result = await correctSusceptibility({
