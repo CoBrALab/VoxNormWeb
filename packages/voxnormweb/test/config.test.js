@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampingNotices, guessMarker, guessRole, guessTissue, levelsText, outsideFileName, parseCovariates, parseMarker, skippedNotices, zmapFileName } from "../src/config.js";
+import { clampingNotices, clampingSummary, guessMarker, guessRole, guessTissue, levelsText, outsideFileName, parseCovariates, parseMarker, skippedNotices, zmapFileName } from "../src/config.js";
 
 test("markers are recognised from common file names", () => {
   for (const [name, marker] of [
@@ -55,6 +55,22 @@ test("a notice per clamped covariate, none when nothing was clamped", () => {
     "WM probability outside the training range at 12 voxels; scored at the range's nearest end",
   ]);
   assert.deepEqual(clampingNotices({ age: 60 }, { clamped: { ...none, probCSF: 3 } }), ["CSF probability outside the training range at 3 voxels; scored at the range's nearest end"]);
+});
+
+test("one clamping warning per covariate for a run: the count's range across the markers that clamped it", () => {
+  const none = { Age: 0, probCSF: 0, probWM: 0 };
+  assert.deepEqual(clampingSummary({ age: 60 }, { FA: none, MD: none }), []);
+  assert.deepEqual(clampingSummary({ age: 38 }, {
+    FA: { ...none, probCSF: 9072, probWM: 23349 },
+    MD: { ...none, probCSF: 9066, probWM: 23349 },
+    ICVF: { ...none, probCSF: 7710, Age: 5 },
+  }), [
+    "Age 38 is outside the training range at 5 voxels (ICVF); scored at the range's nearest end",
+    "CSF probability outside the training range at 7,710–9,072 voxels (all markers); scored at the range's nearest end",
+    "WM probability outside the training range at 23,349 voxels (FA, MD); scored at the range's nearest end",
+  ]);
+  // One marker: named, not "all markers".
+  assert.deepEqual(clampingSummary({ age: 60 }, { OD: { ...none, probCSF: 3 } }), ["CSF probability outside the training range at 3 voxels (OD); scored at the range's nearest end"]);
 });
 
 test("a notice per reason voxels were left unscored", () => {

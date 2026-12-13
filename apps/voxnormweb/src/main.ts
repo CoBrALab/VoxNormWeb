@@ -21,6 +21,7 @@ import {
   FIELD_OF_VIEW,
   MARKERS,
   TISSUE_COVARIATES,
+  clampingSummary,
   displayNifti,
   fieldOfViewOverlap,
   filesDirectory,
@@ -35,6 +36,7 @@ import {
   parseCovariates,
   readBackground,
   scoreMap,
+  skippedNotices,
   tissueOnGrid,
   voxelAtMm,
   zmapFileName,
@@ -181,10 +183,16 @@ function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, 
   };
 }
 
+/** Show a message in the status bar and write it to the log (an error in red). */
 function status(message: string, error = false) {
+  showStatus(message, error);
+  log.log(message, error ? "error" : "info");
+}
+
+/** The status bar only, for a step that is starting ("…"): the log gets one line when it ends. */
+function showStatus(message: string, error = false) {
   $("statusText").textContent = message;
   $("statusText").classList.toggle("error", error);
-  log.log(message, error ? "error" : "info");
 }
 
 const uiCovariates = () => parseCovariates(($("age") as HTMLInputElement).value, ($("sex") as HTMLSelectElement).value);
@@ -450,7 +458,7 @@ async function ensureStore(): Promise<ModelStore> {
   const source = storeSource;
   if (!source) throw new Error("Choose a model store under Normative models");
   if (store) return store;
-  status("Opening model store…");
+  showStatus("Opening model store…");
   const opened = await openModelStore(source);
   if (storeSource !== source) throw new Error("The model store changed while it was opening; run again.");
   store = opened;
@@ -538,7 +546,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
         tissue,
         fieldOfView: fieldOfView(marker),
         signal,
-        onStatus: (message) => status(message),
+        onStatus: (message) => showStatus(message),
         onLoadProgress: (f) => progress.setProgress(share(f)),
       });
     } catch (error) {
@@ -557,7 +565,8 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     unscored[marker] = { missingCovariate, unknownLevel };
     anyUnscored ||= missingCovariate + unknownLevel > 0;
     anyClamped ||= Object.values(result.counts.clamped).some((n) => n > 0);
-    for (const notice of result.notices) log.log(`${marker}: ${notice}`, "warning");
+    // Clamping is logged once for the run, after the loop: the tissue maps are the same for every marker.
+    for (const notice of skippedNotices(result.counts)) log.log(`${marker}: ${notice}`, "warning");
     const name = zmapFileName(marker);
     const { nx, ny, nz } = input.map.header;
     const values = new Float32Array(nx * ny * nz).fill(Number.NaN);
@@ -575,10 +584,11 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
       file: new File([result.outsideNifti as Uint8Array<ArrayBuffer>], outsideFileName(marker), { type: "application/gzip" }),
       viewable: false,
     };
-    log.log(`${marker}: ${scored} voxels scored at ${levelsText(result.levels)}`, "info");
+    log.log(`${marker}: ${scored.toLocaleString("en")} voxels scored at ${levelsText(result.levels)}`, "info");
     progress.setProgress(share(1));
   }
   if (!done.length) throw new Error(skipped.at(-1)!.reason);
+  for (const line of clampingSummary(cov, clamped)) log.log(line, "warning");
   if (raw) {
     // Raw data: the z-maps on the subject's T1; the downloads are in native space only.
     const view = await toNative(produced, raw, signal);
@@ -637,7 +647,7 @@ const NATIVE_T1_NAME = "T1_processed_native.nii.gz";
  * extent, and the processed T1 on its own grid.
  */
 async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, signal: AbortSignal) {
-  status("Taking the z-maps back to the subject's T1…");
+  showStatus("Taking the z-maps back to the subject's T1…");
   const zmaps: Record<string, Uint8Array> = {};
   for (const [marker, output] of Object.entries(produced)) zmaps[marker] = new Uint8Array(await output.file.arrayBuffer());
   const result = await runNativeWorker({ native: raw.native, ukb: raw.ukb, zmaps, threads: raw.threads, signal });
@@ -825,7 +835,7 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
   let context: RawContext;
   try {
     await ensureStore(); // fail early, before the long run, if the store cannot open
-    status("Loading the UK Biobank templates…");
+    showStatus("Loading the UK Biobank templates…");
     const templates = await loadTemplates(controller.signal);
     const bytes = async (file: File) => new Uint8Array(await file.arrayBuffer());
     const result = await runRawWorker({
@@ -843,7 +853,7 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
       signal: controller.signal,
       onStep: (label, fraction, seconds) => {
         progress.setProgress(fraction);
-        if (seconds === undefined) status(`${label}…`);
+        if (seconds === undefined) showStatus(`${label}…`);
         else log.log(`${label}: ${seconds.toFixed(0)} s`, "info");
       },
       onLog: (line) => log.log(line, "info"),

@@ -101,8 +101,10 @@ test("z-maps and out-of-range masks match the float64 kernel on a generated stor
   await expect(page.locator("#statusText")).not.toHaveClass(/error/);
   await expect(page.locator("#siteWarning")).toContainText("Site effects are not removed");
   const log = await page.locator("#technicalLog").textContent();
-  expect(log).toMatch(/FA: \d+ voxels scored at Sex=0, Scanner=cheadle, Sequence=UKB/);
+  expect(log).toMatch(/FA: [\d,]+ voxels scored at Sex=0, Scanner=cheadle, Sequence=UKB/);
   expect(log).toMatch(/probability outside the training range/);
+  // Each clamped covariate once for the run, not once per marker (issue #32).
+  for (const tissue of ["CSF", "WM"]) expect(log.split(`${tissue} probability outside the training range`).length).toBeLessThanOrEqual(2);
 
   const rows = downloadButtons(page);
   await expect(rows).toHaveCount(2 * markers.length);

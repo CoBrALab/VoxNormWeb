@@ -6,6 +6,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { withoutElapsed } from "../../src/pipeline/index.js";
 import { a01N4Arguments } from "../../src/pipeline/settings.js";
 
 const VENDOR = new URL("../../../../vendor/webapps/packages/", import.meta.url);
@@ -143,7 +144,7 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       return field.data;
     },
     async shoreline({ files, args }) {
-      return runShoreline({ api: shorelineGlue, files, args, onLog });
+      return runShoreline({ api: shorelineGlue, files, args, onLog: (line) => onLog(withoutElapsed(line)) });
     },
     async fitDti({ volume, bvals, bvecs, mask }) {
       const maps = await fitVolume({ input: fitInput({ volume, bvals, bvecs }), mask: Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0)), tensorFit: "niimath-dtifit", noddi: false, dtifit: (selected) => fitDtifit(runNiimath, selected), spawn, workers: threads });

@@ -19,5 +19,7 @@ export function guessRole(fileName: string): Marker | TissueCovariate | null;
 export function skippedNotices(counts: Pick<ScoreCounts, "missingCovariate" | "unknownLevel">): string[];
 /** One status line per covariate that was clamped into the training range somewhere, or none. */
 export function clampingNotices(covariates: Pick<Covariates, "age">, counts: Pick<ScoreCounts, "clamped">): string[];
+/** One warning per covariate clamped in any marker (marker → counts.clamped): the voxel count or its range across those markers, and which markers. */
+export function clampingSummary(covariates: Pick<Covariates, "age">, clampedByMarker: Record<string, ScoreCounts["clamped"]>): string[];
 /** The levels a subject is scored at, as "Sex=0, Scanner=cheadle, Sequence=UKB". */
 export function levelsText(levels: Record<string, string>): string;
