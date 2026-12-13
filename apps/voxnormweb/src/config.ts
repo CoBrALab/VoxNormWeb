@@ -17,6 +17,18 @@ export const Z_DISPLAY_LIMIT = 3;
 /** Bounds of a user-set display limit. */
 export const Z_LIMIT_RANGE = Object.freeze({ min: 0.5, max: 20 });
 
+/** The subject's CSF probability above which the viewer hides a voxel's z (issue #33). Display only. */
+export const CSF_HIDE_THRESHOLD = 0.5;
+
+/**
+ * The voxels the viewer shows with the CSF hidden: scored (`valid`), and where the subject's CSF
+ * probability (`csf`, in the same voxel order) is not above CSF_HIDE_THRESHOLD. A voxel with no
+ * CSF value (not a number) stays shown.
+ */
+export function outsideCsf(valid: ArrayLike<number>, csf: ArrayLike<number>): Uint8Array {
+  return Uint8Array.from({ length: valid.length }, (_, v) => (valid[v] && !(csf[v] > CSF_HIDE_THRESHOLD) ? 1 : 0));
+}
+
 /** The default thread budget for raw-data preprocessing (at most what the device reports). */
 export const DEFAULT_THREADS = 8;
 

@@ -22,6 +22,8 @@ export interface NativeOutputs {
     ukbVoxel: Volume;
     /** Marker → z-map on the 2 mm view grid. */
     zmaps: Record<string, Volume>;
+    /** Given `csf`: the subject's CSF probability on the 2 mm view grid (linear). */
+    csf?: Volume;
   };
   /** Marker → z-map at 2 mm on the T1's orientation and extent. */
   native: { zmaps: Record<string, Volume> };
@@ -38,5 +40,7 @@ export function nativeOutputs(options: {
   /** A volume on the UKB 2 mm grid. */
   ukb: Volume;
   zmaps: Record<string, Volume>;
+  /** The subject's CSF probability on the UKB grid, for the view. */
+  csf?: Volume;
   greedy: any;
 }): Promise<NativeOutputs>;

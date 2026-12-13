@@ -448,6 +448,29 @@ test("the ±|z| box sets where the colour saturates, for display only", async ({
   expect(expected.some((value) => Math.abs(value) > 1), "the map has |z| beyond the display limit").toBe(true);
 });
 
+test("Hide CSF hides the voxels where the subject is mostly CSF, for display only", async ({ page }) => {
+  await prepare(page);
+  await runToEnd(page);
+  const box = page.locator("#hideCsf");
+  const canvas = page.locator("#gl1");
+  await expect(box).toBeChecked();
+  const hidden = await canvas.screenshot();
+  await box.uncheck();
+  await expect(page.locator("#statusText")).toContainText("Showing FA z-map");
+  await expect(page.locator("#statusText")).not.toContainText("hidden where CSF");
+  await page.waitForTimeout(300);
+  expect(Buffer.compare(await canvas.screenshot(), hidden), "showing the CSF voxels changes the view").not.toBe(0);
+  await box.check();
+  await expect(page.locator("#statusText")).toContainText("hidden where CSF probability > 0.5");
+  // The download keeps every scored voxel, CSF included, whatever the box says.
+  const pending = page.waitForEvent("download");
+  await downloadButtons(page).first().click();
+  const download = await pending;
+  const { data } = await readZmap(download);
+  const expected = await expectedVolume(download.suggestedFilename().replace("_zscore.nii.gz", ""));
+  expect(data.every((value, i) => value === expected[i])).toBe(true);
+});
+
 test("a background outside the maps' field of view is refused", async ({ page }, testInfo) => {
   const path = testInfo.outputPath("elsewhere_T1w.nii");
   await writeFile(path, syntheticStructural(200));
