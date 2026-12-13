@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, runRawPipeline, STEPS } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -403,4 +403,13 @@ test("runRawPipeline uses one fixed readout time for the field and for eddy's ac
   assert.equal(fieldReadout, READOUT_TIME);
   assert.match(acqp, / 0\.05\n$/);
   assert.ok(result.native.affine && result.native.t1 && result.native.t1Mask, "the native view's inputs are returned");
+});
+
+test("shoreline log lines lose their elapsed times, and only those", () => {
+  assert.equal(withoutElapsed("[    2.7 s] [    2.1 s] initial alignment done"), "initial alignment done");
+  assert.equal(withoutElapsed("[   41.8 s] done"), "done");
+  assert.equal(withoutElapsed("[12 s] 127 volumes"), "127 volumes");
+  const inner = "coarse iteration 1 done (fwhm 8): prediction until 4.4 s, registration until 5.7 s";
+  assert.equal(withoutElapsed(`[    7.2 s] ${inner}`), inner);
+  assert.equal(withoutElapsed("no time here [1 s]"), "no time here [1 s]");
 });

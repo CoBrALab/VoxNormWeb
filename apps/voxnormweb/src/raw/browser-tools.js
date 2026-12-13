@@ -31,7 +31,7 @@ import * as greedySingle from "@neurodesk/greedy/wasm-single";
 import { loadGreedy } from "@neurodesk/greedy";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
-import { readVolume, writeNifti } from "@neurodesk/voxnormweb/pipeline";
+import { readVolume, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { describePlan, threadPlan } from "./threads.js";
 import { denoiseInSlabs } from "./denoise-slabs.js";
 
@@ -189,7 +189,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
     },
     async shoreline({ files, args }) {
       shoreline ??= await loadShoreline({ threadsUrl: urls.shorelineThreads, singleUrl: urls.shorelineSingle, threads: plan.shoreline });
-      return runShoreline({ api: shoreline.api, files, args, onLog });
+      return runShoreline({ api: shoreline.api, files, args, onLog: (line) => onLog(withoutElapsed(line)) });
     },
     // One niimath dtifit worker: without NODDI, fitVolume returns before its chunk workers.
     async fitDti({ volume, bvals, bvecs, mask }) {

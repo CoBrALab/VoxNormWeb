@@ -119,7 +119,12 @@ test("nativeOutputs puts a z-map's cluster where the transforms send it, with th
   for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
     zmap.data[peak[0] + dx + ux * (peak[1] + dy + uy * (peak[2] + dz))] = dx || dy || dz ? 2.5 : 3;
   }
-  const out = await nativeOutputs({ t1, t1Mask, affine: matrixText(affine), warpInverse: identityWarp(ukb), ukb, zmaps: { FA: zmap }, greedy });
+  // CSF probability 0.8 in a 7×7×7 block around the cluster, 0 elsewhere.
+  const csf = { ...ukb, data: new Float32Array(ukb.data.length) };
+  for (let dz = -3; dz <= 3; dz++) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    csf.data[peak[0] + dx + ux * (peak[1] + dy + uy * (peak[2] + dz))] = 0.8;
+  }
+  const out = await nativeOutputs({ t1, t1Mask, affine: matrixText(affine), warpInverse: identityWarp(ukb), ukb, zmaps: { FA: zmap }, csf, greedy });
   const peakMm = apply4(affine, apply4(ukb.affine, peak)); // the cluster's centre in the T1
   const argmax = (volume) => {
     let best = 0;
@@ -145,6 +150,33 @@ test("nativeOutputs puts a z-map's cluster where the transforms send it, with th
   const index = ukbVoxel.data[voxel[0] + ukbVoxel.dims[0] * (voxel[1] + ukbVoxel.dims[1] * voxel[2])] - 1;
   assert.equal(zmap.data[index], 3);
   assert.equal(index, peak[0] + ux * (peak[1] + uy * peak[2]));
+  // The CSF probability on the z-maps' view grid: 0.8 at the cluster, 0 far from it.
+  assert.deepEqual([out.view.csf.dims, out.view.csf.affine], [out.view.zmaps.FA.dims, out.view.zmaps.FA.affine]);
+  const at = (volume, mm) => {
+    const p = apply4(inverse4(volume.affine), mm).map(Math.round);
+    return volume.data[p[0] + volume.dims[0] * (p[1] + volume.dims[1] * p[2])];
+  };
+  assert.ok(Math.abs(at(out.view.csf, viewMm) - 0.8) < 1e-4, `CSF ${at(out.view.csf, viewMm)} at the cluster`);
+  assert.equal(Math.min(...out.view.csf.data), 0);
   // The view's T1 keeps the brain's values (50 + x) and the background is clipped at 0.
   assert.ok(Math.max(...out.view.t1.data) <= 100 && Math.min(...out.view.t1.data) >= 0);
+});
+
+test("nativeOutputs still gives the z-maps when the CSF is missing or cannot be resliced", { skip: !existsSync(GREEDY) && "no vendored greedy" }, async () => {
+  const { loadGreedySingleThread } = await import(GREEDY.href);
+  const greedy = await loadGreedySingleThread();
+  const { t1, t1Mask, ukb, affine } = subject();
+  const zmap = { ...ukb, data: new Float32Array(ukb.data.length).fill(1) };
+  const base = { t1, t1Mask, affine: matrixText(affine), warpInverse: identityWarp(ukb), ukb, zmaps: { FA: zmap }, greedy };
+  // No CSF given: no CSF view and no error.
+  const without = await nativeOutputs(base);
+  assert.ok(without.view.zmaps.FA && without.native.zmaps.FA);
+  assert.equal(without.view.csf, undefined);
+  assert.equal(without.view.csfError, undefined);
+  // A CSF that cannot be resliced (a volume with no voxel data): the z-maps, and why there is no CSF.
+  const broken = { ...ukb, data: null };
+  const out = await nativeOutputs({ ...base, csf: broken });
+  assert.deepEqual([out.view.zmaps.FA.dims, out.native.zmaps.FA.dims], [without.view.zmaps.FA.dims, without.native.zmaps.FA.dims]);
+  assert.equal(out.view.csf, undefined);
+  assert.equal(typeof out.view.csfError, "string");
 });

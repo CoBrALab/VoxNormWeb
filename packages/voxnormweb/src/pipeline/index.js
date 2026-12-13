@@ -37,6 +37,12 @@ export const STEPS = Object.freeze([
   { id: "resample", label: "Maps to UK Biobank space", weight: 4 },
 ]);
 
+/**
+ * A shoreline log line without the elapsed times it starts with, as the log adds its own clock:
+ * "[    2.7 s] [    2.1 s] initial alignment done" → "initial alignment done".
+ */
+export const withoutElapsed = (line) => String(line).replace(/^(\[\s*\d+(\.\d+)?\s*s\]\s*)+/, "");
+
 const MARKER_MAPS = Object.freeze(["FA", "MD", "ICVF", "OD"]);
 /** The susceptibility corrections: from a reverse-PE b0 (PyHySCO), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS = Object.freeze(["reverse", "syn", "none"]);
@@ -114,7 +120,6 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
     const result = await work();
     timings[id] = (performance.now() - started) / 1000;
     onStep(id, "done", timings[id]);
-    onLog(`${id}: ${timings[id].toFixed(1)} s`);
     return result;
   };
   const greedy = tools.greedy;
