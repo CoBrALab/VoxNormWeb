@@ -141,7 +141,8 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       if (registration === "ants") await syn.downloadPrior();
       const runtime = await syn.nodeRuntime({ workers: Math.min(threads, 8) });
       // The T1 comes already N4-corrected and denoised (pipeline index.js): as in the app, SyN-SDC's
-      // anatomical DenoiseImage passes it through.
+      // anatomical DenoiseImage passes it through, for both registrations, so greedy and ants differ
+      // only in the backend (README, "SyN-SDC's T1").
       runtime.denoise = async (image) => image;
       // With GREEDY_DIR, run SyN-SDC's greedy calls on that build too (in this thread, one at a time,
       // as the sdc runtime's own threads do), not on the greedy the sdc package resolves.
