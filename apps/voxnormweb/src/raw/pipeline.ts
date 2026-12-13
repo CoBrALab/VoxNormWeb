@@ -4,6 +4,7 @@
 import registrationWorker from "@neurodesk/hmc-registration/worker?worker&url";
 import denoiseWorker from "@neurodesk/ants-denoise/worker?worker&url";
 import n4Worker from "@neurodesk/sdc/syn/n4-worker?worker&url";
+import greedyWorker from "@neurodesk/greedy/worker?worker&url";
 import fieldFit from "@neurodesk/sdc/field-fit.wasm?url";
 import fitWorker from "./fit-worker.js?worker&url";
 import nativeWorker from "./native-worker.js?worker&url";
@@ -57,6 +58,7 @@ function urls() {
     registrationWorker: absolute(registrationWorker),
     denoiseWorker: absolute(denoiseWorker),
     n4Worker: absolute(n4Worker),
+    greedyWorker: absolute(greedyWorker),
     fieldFit: absolute(fieldFit),
   };
 }
