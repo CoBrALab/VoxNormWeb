@@ -23,10 +23,10 @@ export async function verifyOffline(page, { download }) {
       prob[name] = join(folder, `sub-01_${name}.nii`);
       await writeFile(prob[name], tissue[name].bytes);
     }
+    await page.locator('#modeMaps').check();
     await page.locator('#imageInput').setInputFiles([map, prob.probCSF, prob.probWM]);
     await page.locator('#age').fill('66');
     await page.locator('#sex').selectOption('female');
-    await page.locator('#advancedSettings').evaluate(details => { details.open = true; });
     await page.locator('#storeFolder').setInputFiles(join(folder, 'store'));
     await expect(page.locator('#runButton')).toBeEnabled({ timeout: 60000 });
     await page.locator('#runButton').click();

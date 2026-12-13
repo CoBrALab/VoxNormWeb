@@ -146,6 +146,8 @@ const urlSource = (url: string): StoreSource => ({ kind: "url", url, fetch: cach
 let storeSource: StoreSource | null = DEFAULT_STORE_URL ? urlSource(DEFAULT_STORE_URL) : null;
 let running: AbortController | null = null;
 let background: (BackgroundImage & { file: File }) | null = null;
+/** The subject's T1 a raw run shows its z-maps on: in UKB orientation but not registered to UKB space. */
+let rawViewBackground: (BackgroundImage & { file: File }) | null = null;
 let shownMarker: string | null = null;
 /** |z| where the viewer's colour saturates, from the toolbar's ±|z| box. */
 let zLimit = Z_DISPLAY_LIMIT;
@@ -512,6 +514,8 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   if (!usable.length) throw new Error(`${skipped[0].input.file.name}: ${skipped[0].reason}`);
 
   resetOutputs();
+  // The raw view's T1 is not in UKB space, so it cannot sit under maps-mode z-maps.
+  if (!raw && background && background === rawViewBackground) setBackground(null);
   const produced: Record<string, ZmapOutput> = {};
   const producedMasks: Record<string, MaskOutput> = {};
   let anyClamped = false;
@@ -581,6 +585,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     outputs = view.outputs;
     masks = {};
     downloads = view.downloads;
+    rawViewBackground = view.background;
     setBackground(view.background);
   } else {
     outputs = produced;
@@ -790,6 +795,9 @@ function clearRaw() {
   $("rawFileList").textContent = "";
   $("rawDropZone").classList.remove("has-files");
   $("clearRawButton").hidden = true;
+  // The z-maps and the T1 they are shown on belong to the subject being removed.
+  resetOutputs();
+  setBackground(null);
   refreshActions();
   void redisplay().catch((error) => status(`Viewer: ${(error as Error).message}`, true));
 }
@@ -901,6 +909,13 @@ $("rawInput").addEventListener("change", (event) => {
   const target = event.target as HTMLInputElement;
   const files = Array.from(target.files ?? []);
   target.value = "";
+  // Maps handed over or dropped while raw mode is on belong to maps mode.
+  if (files.length && files.every((file) => guessRole(file.name))) {
+    ($("modeMaps") as HTMLInputElement).checked = true;
+    showMode();
+    void loadMaps(files).catch((error) => status((error as Error).message, true));
+    return;
+  }
   if (files.length) void loadRaw(files).catch((error) => status((error as Error).message, true));
 });
 bindFileDrop($("rawDropZone"), (files) => {
