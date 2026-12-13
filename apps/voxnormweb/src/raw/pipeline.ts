@@ -137,7 +137,9 @@ export interface NativeResult {
     /** Marker → z-map on a 2 mm grid of the view's extent. */
     zmaps: Record<string, Uint8Array>;
     /** The subject's CSF probability on the z-maps' view grid, which the viewer can hide them by. */
-    csf: Uint8Array;
+    csf?: Uint8Array;
+    /** Why there is no `csf`, if one was given and could not be read or resliced. */
+    csfError?: string;
   };
   /** Marker → z-map at 2 mm on the T1's orientation and extent (.nii.gz, z-score intent). */
   native: { zmaps: Record<string, Uint8Array> };
@@ -148,8 +150,8 @@ export function runNativeWorker({ native, ukb, zmaps, csf, threads, signal }: {
   native: NativeInputs;
   ukb: Uint8Array;
   zmaps: Record<string, Uint8Array>;
-  /** The subject's CSF probability on the UKB grid (NIfTI bytes). */
-  csf: Uint8Array;
+  /** The subject's CSF probability on the UKB grid (NIfTI bytes), if there is one: display only. */
+  csf?: Uint8Array;
   threads: number;
   signal: AbortSignal;
 }): Promise<NativeResult> {

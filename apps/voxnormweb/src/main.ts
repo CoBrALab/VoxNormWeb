@@ -140,6 +140,8 @@ interface ZmapOutput {
   values: Float32Array;
   /** World position (mm) → the map voxel there (index into `values`, centre in mm), or null. */
   locate: ReturnType<typeof voxelAtMm>;
+  /** World position (mm) → whether Hide CSF hides the voxel shown there; null if there is no CSF map to hide by. */
+  hiddenAt: ((mm: ArrayLike<number>) => boolean) | null;
 }
 
 let inputs: InputMap[] = [];
@@ -170,12 +172,12 @@ interface DisplayCopies {
 
 /**
  * Display copies of one z-map, saturated at the limit asked for, with or without the voxels where
- * the subject's CSF probability (`csf`, in the order of `z`) is above CSF_HIDE_THRESHOLD; the last
- * one is kept. Display only: the z-map's file keeps every scored voxel.
+ * the subject's CSF probability (`csf`, in the order of `z`; null: none to hide by) is above
+ * CSF_HIDE_THRESHOLD; the last one is kept. Display only: the z-map's file keeps every scored voxel.
  */
-function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, map: SubjectMap, name: string, csf: ArrayLike<number>): (limit: number, hideCsf: boolean) => DisplayCopies {
+function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, map: SubjectMap, name: string, csf: ArrayLike<number> | null): (limit: number, hideCsf: boolean) => DisplayCopies {
   const magnitude = z.map(Math.abs);
-  const tissue = outsideCsf(valid, csf);
+  const tissue = csf ? outsideCsf(valid, csf) : valid;
   const ones = new Float64Array(z.length).fill(1);
   let last: { limit: number; hideCsf: boolean; copies: DisplayCopies } | null = null;
   const file = (bytes: Uint8Array, suffix: string) => new File([bytes as Uint8Array<ArrayBuffer>], name.replace(/\.nii\.gz$/, `${suffix}.nii`));
@@ -193,6 +195,21 @@ function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, 
       } };
     }
     return last.copies;
+  };
+}
+
+/**
+ * World position (mm) → whether Hide CSF hides the scored voxel there: `csf` in the order of
+ * `valid`, which `mapping` places on the grid of `header`.
+ */
+function csfHiddenAt(valid: Uint8Array, csf: ArrayLike<number>, mapping: Int32Array, header: SubjectMap["header"]): (mm: ArrayLike<number>) => boolean {
+  const shown = outsideCsf(valid, csf);
+  const hidden = new Uint8Array(header.nx * header.ny * header.nz);
+  for (let v = 0; v < mapping.length; v++) if (valid[v] && !shown[v]) hidden[mapping[v]] = 1;
+  const locate = voxelAtMm(header);
+  return (mm) => {
+    const voxel = locate(mm);
+    return voxel !== null && hidden[voxel.index] === 1;
   };
 }
 
@@ -255,7 +272,11 @@ function renderResults(order: string[] = Object.keys(outputs)) {
   results.render(rows, stages);
 }
 
-async function showOutput(marker: string) {
+/**
+ * Show a z-map. `logged`: whether the "Showing…" line also goes to the log; not for redisplays
+ * from the viewer's own controls (Hide CSF, ±|z|, opacity), which would repeat it at each change.
+ */
+async function showOutput(marker: string, logged = true) {
   const output = outputs[marker];
   if (!output) return;
   const mismatch = background && backgroundProblem(background, output.header);
@@ -269,14 +290,16 @@ async function showOutput(marker: string) {
     if (!voxel) return "";
     const value = output.values[voxel.index];
     const where = `${voxel.centre.map((v) => Number(v.toFixed(1))).join(", ")} mm`;
-    return `${where} · ${Number.isFinite(value) ? `${marker} z = ${value.toFixed(3)}` : `${marker} not scored`}`;
+    // The readout keeps a hidden voxel's z (a decision on #33), and says it is hidden.
+    const hidden = hideCsf() && output.hiddenAt?.(mm) ? " · hidden (CSF)" : "";
+    return `${where} · ${Number.isFinite(value) ? `${marker} z = ${value.toFixed(3)}${hidden}` : `${marker} not scored`}`;
   });
   $("emptyState").hidden = true;
-  if (!mismatch) status(showingText(marker));
+  if (!mismatch) (logged ? status : showStatus)(showingText(marker));
 }
 
 function showingText(marker: string): string {
-  const csf = hideCsf() ? ` · hidden where CSF probability > ${CSF_HIDE_THRESHOLD}` : "";
+  const csf = hideCsf() && outputs[marker]?.hiddenAt ? ` · hidden where CSF probability > ${CSF_HIDE_THRESHOLD}` : "";
   if (!background) return `Showing ${marker} z-map · colour saturates at |z| = ${zLimit}${csf}`;
   const { fromZ, opacity } = overlayStyle();
   return `Showing ${marker} z-map over ${background.name} · ${fromZ
@@ -297,7 +320,7 @@ function applyOverlayStyle() {
   ($("overlayOpacity") as HTMLInputElement).disabled = !background || style.fromZ;
   $("overlayOpacityValue").textContent = `${Math.round(100 * style.opacity)}%`;
   void viewer.setOverlayOpacity(style)
-    .then(() => { if (shownMarker && outputs[shownMarker] && background) status(showingText(shownMarker)); })
+    .then(() => { if (shownMarker && outputs[shownMarker] && background) showStatus(showingText(shownMarker)); })
     .catch((error) => status(`Viewer: ${(error as Error).message}`, true));
 }
 
@@ -550,62 +573,67 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   const unscored: Record<string, { missingCovariate: number; unknownLevel: number }> = {};
   const done: (InputMap & { role: Marker })[] = [];
   const started = performance.now();
-  for (const [k, input] of usable.entries()) {
-    const marker = input.role;
-    const share = (f: number) => (k + f) / usable.length;
-    let result: Awaited<ReturnType<typeof scoreMap>>;
-    try {
-      result = await scoreMap({
-        store: modelStore,
-        map: input.map,
-        marker,
-        covariates: cov,
-        tissue,
-        fieldOfView: fieldOfView(marker),
-        signal,
-        onStatus: (message) => showStatus(message),
-        onLoadProgress: (f) => progress.setProgress(share(f)),
-      });
-    } catch (error) {
-      // One map with nothing to score must not discard the others; cancellation and real errors still stop the run.
-      if (!(error instanceof NothingScoredError)) throw error;
-      log.log(error.message, "warning");
-      skipped.push({ input, reason: error.message });
+  try {
+    for (const [k, input] of usable.entries()) {
+      const marker = input.role;
+      const share = (f: number) => (k + f) / usable.length;
+      let result: Awaited<ReturnType<typeof scoreMap>>;
+      try {
+        result = await scoreMap({
+          store: modelStore,
+          map: input.map,
+          marker,
+          covariates: cov,
+          tissue,
+          fieldOfView: fieldOfView(marker),
+          signal,
+          onStatus: (message) => showStatus(message),
+          onLoadProgress: (f) => progress.setProgress(share(f)),
+        });
+      } catch (error) {
+        // One map with nothing to score must not discard the others; cancellation and real errors still stop the run.
+        if (!(error instanceof NothingScoredError)) throw error;
+        log.log(error.message, "warning");
+        skipped.push({ input, reason: error.message });
+        progress.setProgress(share(1));
+        continue;
+      }
+      done.push(input);
+      const { z, valid, mapping, scored, nifti } = result;
+      levels[marker] = result.levels;
+      clamped[marker] = result.counts.clamped;
+      const { missingCovariate, unknownLevel } = result.counts;
+      unscored[marker] = { missingCovariate, unknownLevel };
+      anyUnscored ||= missingCovariate + unknownLevel > 0;
+      anyClamped ||= Object.values(result.counts.clamped).some((n) => n > 0);
+      // Clamping is logged once for the run, after the loop: the tissue maps are the same for every marker.
+      for (const notice of skippedNotices(result.counts)) log.log(`${marker}: ${notice}`, "warning");
+      const name = zmapFileName(marker);
+      const { nx, ny, nz } = input.map.header;
+      const values = new Float32Array(nx * ny * nz).fill(Number.NaN);
+      for (let v = 0; v < mapping.length; v++) if (valid[v]) values[mapping[v]] = z[v];
+      produced[marker] = {
+        description: `${marker} z-map · ${scored.toLocaleString("en")} voxels`,
+        file: new File([nifti as Uint8Array<ArrayBuffer>], name, { type: "application/gzip" }),
+        views: displayCopies(z, valid, mapping, input.map, name, tissue.probCSF),
+        header: input.map.header,
+        values,
+        locate: voxelAtMm(input.map.header),
+        hiddenAt: csfHiddenAt(valid, tissue.probCSF, mapping, input.map.header),
+      };
+      producedMasks[marker] = {
+        description: `${marker} covariates out of range`,
+        file: new File([result.outsideNifti as Uint8Array<ArrayBuffer>], outsideFileName(marker), { type: "application/gzip" }),
+        viewable: false,
+      };
+      log.log(`${marker}: ${scored.toLocaleString("en")} voxels scored at ${levelsText(result.levels)}`, "info");
       progress.setProgress(share(1));
-      continue;
     }
-    done.push(input);
-    const { z, valid, mapping, scored, nifti } = result;
-    levels[marker] = result.levels;
-    clamped[marker] = result.counts.clamped;
-    const { missingCovariate, unknownLevel } = result.counts;
-    unscored[marker] = { missingCovariate, unknownLevel };
-    anyUnscored ||= missingCovariate + unknownLevel > 0;
-    anyClamped ||= Object.values(result.counts.clamped).some((n) => n > 0);
-    // Clamping is logged once for the run, after the loop: the tissue maps are the same for every marker.
-    for (const notice of skippedNotices(result.counts)) log.log(`${marker}: ${notice}`, "warning");
-    const name = zmapFileName(marker);
-    const { nx, ny, nz } = input.map.header;
-    const values = new Float32Array(nx * ny * nz).fill(Number.NaN);
-    for (let v = 0; v < mapping.length; v++) if (valid[v]) values[mapping[v]] = z[v];
-    produced[marker] = {
-      description: `${marker} z-map · ${scored.toLocaleString()} voxels`,
-      file: new File([nifti as Uint8Array<ArrayBuffer>], name, { type: "application/gzip" }),
-      views: displayCopies(z, valid, mapping, input.map, name, tissue.probCSF),
-      header: input.map.header,
-      values,
-      locate: voxelAtMm(input.map.header),
-    };
-    producedMasks[marker] = {
-      description: `${marker} covariates out of range`,
-      file: new File([result.outsideNifti as Uint8Array<ArrayBuffer>], outsideFileName(marker), { type: "application/gzip" }),
-      viewable: false,
-    };
-    log.log(`${marker}: ${scored.toLocaleString("en")} voxels scored at ${levelsText(result.levels)}`, "info");
-    progress.setProgress(share(1));
+  } finally {
+    // Also when the run is cancelled or fails part way: the markers scored so far were clamped.
+    for (const line of clampingSummary(cov, clamped, chosen.map((i) => i.role))) log.log(line, "warning");
   }
   if (!done.length) throw new Error(skipped.at(-1)!.reason);
-  for (const line of clampingSummary(cov, clamped)) log.log(line, "warning");
   if (raw) {
     // Raw data: the z-maps on the subject's T1; the downloads are in native space only.
     const view = await toNative(produced, raw, signal);
@@ -667,11 +695,20 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
   showStatus("Taking the z-maps back to the subject's T1…");
   const zmaps: Record<string, Uint8Array> = {};
   for (const [marker, output] of Object.entries(produced)) zmaps[marker] = new Uint8Array(await output.file.arrayBuffer());
+  // The CSF is for display only (Hide CSF): without it the z-maps are still shown, with nothing hidden.
   const csfMap = tissueInput("probCSF");
-  if (!csfMap) throw new Error("The CSF probability map is missing: the viewer hides the CSF by it");
-  const csf = new Uint8Array(await csfMap.file.arrayBuffer());
+  const csf = csfMap ? new Uint8Array(await csfMap.file.arrayBuffer()) : undefined;
   const result = await runNativeWorker({ native: raw.native, ukb: raw.ukb, zmaps, csf, threads: raw.threads, signal });
-  const viewCsf = (await loadSubjectMap("probCSF_view.nii", result.view.csf.buffer as ArrayBuffer)).data;
+  let viewCsf: ArrayLike<number> | null = null;
+  let csfProblem = csfMap ? result.view.csfError : "there is no CSF probability map";
+  if (result.view.csf) {
+    try {
+      viewCsf = (await loadSubjectMap("probCSF_view.nii", result.view.csf.buffer as ArrayBuffer)).data;
+    } catch (error) {
+      csfProblem = (error as Error).message;
+    }
+  }
+  if (!viewCsf) log.log(`Hide CSF is off for this run's z-maps: ${csfProblem ?? "the CSF probability did not come back"}`, "warning");
   const lookup = await loadSubjectMap("ukb_voxel.nii", result.view.ukbVoxel.buffer as ArrayBuffer);
   const locateView = voxelAtMm(lookup.header);
   // The view voxel under the crosshair → the UKB voxel it maps to, whose true z the readout gives.
@@ -686,13 +723,16 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
     const map = await loadSubjectMap(`${marker}_view.nii`, result.view.zmaps[marker].buffer as ArrayBuffer);
     const z = Float64Array.from(map.data);
     const valid = Uint8Array.from(z, (v) => (v !== 0 && Number.isFinite(v) ? 1 : 0));
+    const identity = Int32Array.from(z, (_, i) => i);
     outputs[marker] = {
       description: `${marker} z-map in native space · 2 mm`,
       file: new File([result.native.zmaps[marker] as Uint8Array<ArrayBuffer>], name, { type: "application/gzip" }),
-      views: displayCopies(z, valid, Int32Array.from(z, (_, i) => i), map, name, viewCsf),
+      views: displayCopies(z, valid, identity, map, name, viewCsf),
       header: map.header,
       values: output.values,
       locate,
+      // Hidden or not by the view voxel under the crosshair, as drawn; the z is the UKB voxel's.
+      hiddenAt: viewCsf && csfHiddenAt(valid, viewCsf, identity, map.header),
     };
   }
   const t1 = new File([gzipSync(raw.native.t1, { level: 6 }) as Uint8Array<ArrayBuffer>], NATIVE_T1_NAME, { type: "application/gzip" });
@@ -1009,7 +1049,7 @@ bindFileDrop($("backgroundDrop"), (files) => {
 }, undefined, () => Boolean(running));
 $("opacityFromZ").addEventListener("change", applyOverlayStyle);
 $("hideCsf").addEventListener("change", () => {
-  if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker).catch((error) => status(`Viewer: ${(error as Error).message}`, true));
+  if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker, false).catch((error) => status(`Viewer: ${(error as Error).message}`, true));
 });
 $("zLimit").addEventListener("change", () => {
   const box = $("zLimit") as HTMLInputElement;
@@ -1020,7 +1060,7 @@ $("zLimit").addEventListener("change", () => {
     return;
   }
   zLimit = limit;
-  if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker);
+  if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker, false);
 });
 $("overlayOpacity").addEventListener("input", applyOverlayStyle);
 $("clearBackgroundButton").addEventListener("click", () => {

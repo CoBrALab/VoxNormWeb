@@ -273,6 +273,8 @@ for (const layout of ["ras", "minc", "las"]) {
         expect(text, `${layout} at ${centre}`).toContain("FA not scored");
       } else {
         expect(Number(text.match(/z = (-?[\d.]+)/)[1]), `${layout} at ${centre}`).toBeCloseTo(z[v], 3);
+        // Hide CSF is on: a hidden voxel keeps its z, and the readout says it is hidden.
+        expect(text.includes("hidden (CSF)"), `${layout} at ${centre}, CSF ${tissue.probCSF.p[v]}`).toBe(tissue.probCSF.p[v] > 0.5);
         scored++;
       }
     }
@@ -455,6 +457,8 @@ test("Hide CSF hides the voxels where the subject is mostly CSF, for display onl
   const canvas = page.locator("#gl1");
   await expect(box).toBeChecked();
   const hidden = await canvas.screenshot();
+  const showingLines = async () => ((await page.locator("#technicalLog").textContent()).match(/Showing FA z-map/g) ?? []).length;
+  const logged = await showingLines();
   await box.uncheck();
   await expect(page.locator("#statusText")).toContainText("Showing FA z-map");
   await expect(page.locator("#statusText")).not.toContainText("hidden where CSF");
@@ -462,6 +466,8 @@ test("Hide CSF hides the voxels where the subject is mostly CSF, for display onl
   expect(Buffer.compare(await canvas.screenshot(), hidden), "showing the CSF voxels changes the view").not.toBe(0);
   await box.check();
   await expect(page.locator("#statusText")).toContainText("hidden where CSF probability > 0.5");
+  // A redisplay from the box changes the status bar only, not the log.
+  expect(await showingLines()).toBe(logged);
   // The download keeps every scored voxel, CSF included, whatever the box says.
   const pending = page.waitForEvent("download");
   await downloadButtons(page).first().click();

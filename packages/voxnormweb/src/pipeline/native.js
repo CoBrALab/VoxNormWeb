@@ -189,7 +189,8 @@ async function zmapOnto(greedy, grid, zmap, chain) {
  * @param greedy the greedy-rs module
  * @returns { rigid (view → T1 text), view: { t1, ukbVoxel, zmaps, csf? }, native: { zmaps } }:
  *   ukbVoxel holds, on view.t1's grid, 1 + the flat index of the UKB voxel each voxel maps to (0
- *   outside); csf, given `csf`, is that probability on the z-maps' view grid (linear)
+ *   outside); csf, given `csf`, is that probability on the z-maps' view grid (linear), or
+ *   csfError says why it could not be made
  */
 export async function nativeOutputs({ t1, t1Mask, affine, warpInverse, ukb, zmaps, csf, greedy }) {
   const rigidMatrix = rigidFromAffine(parseMatrix(affine), centerOfMass(t1Mask));
@@ -210,6 +211,14 @@ export async function nativeOutputs({ t1, t1Mask, affine, warpInverse, ukb, zmap
     view[marker] = await zmapOnto(greedy, grids.zmap, zmap, viewToUkb);
     native[marker] = await zmapOnto(greedy, nativeGrid, zmap, toUkb);
   }
-  const viewCsf = csf && await readVolume(reslice(greedy, grids.zmap, f32(csf), viewToUkb, "LINEAR"));
-  return { rigid, view: { t1: clipped, ukbVoxel, zmaps: view, ...(viewCsf ? { csf: viewCsf } : {}) }, native: { zmaps: native } };
+  // Display only: a CSF map that fails to reslice must not cost the z-maps.
+  let viewCsf = {};
+  if (csf) {
+    try {
+      viewCsf = { csf: await readVolume(reslice(greedy, grids.zmap, f32(csf), viewToUkb, "LINEAR")) };
+    } catch (error) {
+      viewCsf = { csfError: error?.message ?? String(error) };
+    }
+  }
+  return { rigid, view: { t1: clipped, ukbVoxel, zmaps: view, ...viewCsf }, native: { zmaps: native } };
 }

@@ -94,8 +94,10 @@ export function clampingNotices(covariates, counts) {
  * One warning per covariate clamped into the training range in any of a run's markers
  * (`clampedByMarker`: marker → counts.clamped), for a log that names each covariate once: the
  * voxel count, or its range across the markers that clamped it, and which markers those were.
+ * `chosen`: every marker the run was asked for; "all markers" only when each of them clamped it,
+ * not when some were skipped or never scored.
  */
-export function clampingSummary(covariates, clampedByMarker) {
+export function clampingSummary(covariates, clampedByMarker, chosen = Object.keys(clampedByMarker)) {
   const markers = Object.keys(clampedByMarker);
   const subjects = [["Age", `Age ${covariates.age} is`], ["probCSF", "CSF probability"], ["probWM", "WM probability"]];
   return subjects.flatMap(([name, subject]) => {
@@ -104,7 +106,7 @@ export function clampingSummary(covariates, clampedByMarker) {
     const counts = hit.map((marker) => clampedByMarker[marker][name]);
     const [low, high] = [Math.min(...counts), Math.max(...counts)].map((n) => n.toLocaleString("en"));
     const voxels = low === high ? low : `${low}–${high}`;
-    const where = hit.length === markers.length && markers.length > 1 ? "all markers" : hit.join(", ");
+    const where = chosen.length > 1 && chosen.every((marker) => hit.includes(marker)) ? "all markers" : hit.join(", ");
     return [`${subject} outside the training range at ${voxels} voxels (${where}); scored at the range's nearest end`];
   });
 }

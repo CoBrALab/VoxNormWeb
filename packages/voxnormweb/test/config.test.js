@@ -69,6 +69,9 @@ test("one clamping warning per covariate for a run: the count's range across the
     "CSF probability outside the training range at 7,710–9,072 voxels (all markers); scored at the range's nearest end",
     "WM probability outside the training range at 23,349 voxels (FA, MD); scored at the range's nearest end",
   ]);
+  // A marker asked for but skipped or never scored: the others are named, not "all markers".
+  assert.deepEqual(clampingSummary({ age: 60 }, { FA: { ...none, probCSF: 3 }, MD: { ...none, probCSF: 3 } }, ["FA", "MD", "ISOVF"]),
+    ["CSF probability outside the training range at 3 voxels (FA, MD); scored at the range's nearest end"]);
   // One marker: named, not "all markers".
   assert.deepEqual(clampingSummary({ age: 60 }, { OD: { ...none, probCSF: 3 } }), ["CSF probability outside the training range at 3 voxels (OD); scored at the range's nearest end"]);
 });

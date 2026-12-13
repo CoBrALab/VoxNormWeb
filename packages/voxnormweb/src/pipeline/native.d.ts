@@ -24,6 +24,8 @@ export interface NativeOutputs {
     zmaps: Record<string, Volume>;
     /** Given `csf`: the subject's CSF probability on the 2 mm view grid (linear). */
     csf?: Volume;
+    /** Given `csf`, why it could not be resliced (then no `csf`: the viewer cannot hide the CSF). */
+    csfError?: string;
   };
   /** Marker → z-map at 2 mm on the T1's orientation and extent. */
   native: { zmaps: Record<string, Volume> };
