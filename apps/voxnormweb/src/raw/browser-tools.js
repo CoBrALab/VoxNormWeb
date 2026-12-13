@@ -20,7 +20,7 @@ import synthsegManifest from "@neurodesk/synthseg/manifest";
 import synthsegWasm from "@neurodesk/synthseg/wasm?url";
 import { loadSdc } from "@neurodesk/sdc";
 import sdcWasm from "@neurodesk/sdc/wasm?url";
-import { PRIOR_FILES, correctSusceptibility } from "@neurodesk/sdc/syn";
+import { correctSusceptibility } from "@neurodesk/sdc/syn";
 import { browserRuntime as synRuntime } from "@neurodesk/sdc/syn/browser";
 import { brainMask } from "@neurodesk/runtime-support/mindgrab";
 import { loadShoreline, runShoreline } from "@neurodesk/shoreline";
@@ -32,7 +32,6 @@ import { loadGreedy } from "@neurodesk/greedy";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
 import { readVolume, writeNifti } from "@neurodesk/voxnormweb/pipeline";
-import sdcPrior from "./sdc-prior.json";
 import { describePlan, threadPlan } from "./threads.js";
 import { denoiseInSlabs } from "./denoise-slabs.js";
 
@@ -70,7 +69,7 @@ async function synthsegMaxVoxels() {
 
 /**
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, bet, mindgrab, fitWorker,
- *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs
+ *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, greedyWorker, fieldFit } absolute URLs
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
  */
 export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {} }) {
@@ -167,24 +166,22 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       return Float32Array.from(out.field);
     },
     // SyN-SDC with the T1; the field in Hz on the series' grid. The EPI mask is MindGrab's, as in Node.
+    // Greedy runs the registrations (@neurodesk/sdc's registration: "greedy", webapps#1058): about
+    // 4 min against 40-60 min for ANTs, with no distortion prior. Each greedy call is one
+    // single-threaded worker. browserRuntime still asks for the ANTs worker URL, which greedy leaves unused.
     async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
-      const prior = {};
-      for (const name of Object.values(PRIOR_FILES)) {
-        const asset = sdcPrior.assets.find((entry) => entry.filename === name);
-        prior[name] = new Uint8Array(await fetchModel({ url: sdcPrior.base_url + name, integrity: { bytes: asset.bytes, sha256: asset.sha256 } }));
-      }
       const mindgrab = async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask;
       const runtime = await synRuntime({
         registrationWorker: urls.registrationWorker,
         denoiseWorker: urls.denoiseWorker,
         n4Worker: urls.n4Worker,
         n4Kernel: { module: urls.n4Module },
+        greedyWorker: urls.greedyWorker,
         fieldFit: urls.fieldFit,
         mindgrab,
-        workers: plan.syn,
       });
       const result = await correctSusceptibility({
-        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, prior,
+        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration: "greedy",
         phaseEncodingDirection, totalReadoutTime, runtime,
         onProgress: (event) => event?.stage && onLog(`SyN-SDC: ${event.stage}`),
       });

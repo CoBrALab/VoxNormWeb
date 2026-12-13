@@ -122,18 +122,19 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       return Float32Array.from(out.field);
     },
     // SyN-SDC (sdcflows' fieldmap-less correction) with the T1; the field in Hz on the series' grid.
-    // SDC_DIR: another sdc package (e.g. a webapps branch); SDC_REGISTRATION: 'ants' (default) or 'greedy'.
+    // SDC_DIR: another sdc package (e.g. a webapps branch); SDC_REGISTRATION: 'greedy' (default, as the
+    // app) or 'ants' (sdcflows' registrations, with the distortion prior).
     async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
       const sdcDir = process.env.SDC_DIR ? dirUrl(process.env.SDC_DIR) : pkg("sdc/").href;
       const sdcLoad = (path) => import(new URL(path, sdcDir).href);
       const syn = await sdcLoad("src/syn/node.js");
       const { correctSusceptibility } = await sdcLoad("src/syn/pipeline.js");
       const { outputNames: sdcNames } = await sdcLoad("src/syn/outputs.js");
-      await syn.downloadPrior();
+      const registration = process.env.SDC_REGISTRATION || "greedy";
+      if (registration === "ants") await syn.downloadPrior();
       const result = await correctSusceptibility({
-        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask,
-        prior: await syn.readPrior(syn.defaultPriorDirectory()),
-        ...(process.env.SDC_REGISTRATION ? { registration: process.env.SDC_REGISTRATION } : {}),
+        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration,
+        ...(registration === "ants" ? { prior: await syn.readPrior(syn.defaultPriorDirectory()) } : {}),
         phaseEncodingDirection, totalReadoutTime,
         runtime: await syn.nodeRuntime({ workers: Math.min(threads, 8) }),
         // The sdc package reports { stage, done?, total? }: log each stage once, and its count when done.

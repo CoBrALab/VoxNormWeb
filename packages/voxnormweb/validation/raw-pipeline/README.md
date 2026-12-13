@@ -23,7 +23,7 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 | `NM_UKB_TEMPLATES` | The UKB templates | nm_pipeline's `templates/UKB` |
 | `THREADS` | Threads per run | |
 | `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR` | Use a neurodesk/webapps package checkout instead of the vendored one | The vendored packages |
-| `SDC_REGISTRATION` | The SyN-SDC backend: `ants` or `greedy` | `ants` |
+| `SDC_REGISTRATION` | The SyN-SDC backend: `greedy` (as the app) or `ants` (with the distortion prior) | `greedy` |
 | `SYNTHSEG_MODE` | The SynthSeg mode | `default`, as in a01 |
 
 `SYNTHSEG_MODE=default` needs neurodesk/webapps#1054. Until the vendored pin includes it, point `SYNTHSEG_DIR` at a checkout that has the fix.
