@@ -59,6 +59,25 @@
         </div>
       </details>
 
+      <details class="nd-sidebar-section" id="modelSection" open>
+        <summary class="nd-section-title">Normative models</summary>
+        <div class="nd-section-content">
+          <div class="nd-field">
+            <label for="storeUrl">Model store URL
+              <span class="nd-info-icon" tabindex="0" aria-label="About the model store">i<span class="nd-info-tooltip">An nmzarr store (format 0.3, such as nm_pipeline's models_v03.zarr) served with HTTP range requests and CORS, or choose a local copy of the store folder below.</span></span>
+            </label>
+            <input id="storeUrl" type="url" placeholder="https://…/models_v03.zarr" />
+          </div>
+          <label class="nd-file" id="storeDropZone">
+            <input id="storeFolder" type="file" data-neurodesk-input="model" webkitdirectory multiple aria-label="Choose a local model store folder" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Choose a local model store folder</span>
+          </label>
+          <p id="storeInfo" class="nd-file-info" hidden></p>
+          <button id="clearCacheButton" class="nd-btn nd-btn-secondary" type="button">Clear cached models</button>
+        </div>
+      </details>
+
       <details class="nd-sidebar-section" id="taskSection" open>
         <summary class="nd-section-title">Subject</summary>
         <div class="nd-section-content">
@@ -99,25 +118,6 @@
             </div>
           </details>
           <button id="runButton" class="nd-btn nd-btn-primary" type="button" disabled>Compute z-maps</button>
-        </div>
-      </details>
-
-      <details class="nd-sidebar-section" id="modelSection" open>
-        <summary class="nd-section-title">Normative models</summary>
-        <div class="nd-section-content">
-          <div class="nd-field">
-            <label for="storeUrl">Model store URL
-              <span class="nd-info-icon" tabindex="0" aria-label="About the model store">i<span class="nd-info-tooltip">An nmzarr store (format 0.3, such as nm_pipeline's models_v03.zarr) served with HTTP range requests and CORS, or choose a local copy of the store folder below.</span></span>
-            </label>
-            <input id="storeUrl" type="url" placeholder="https://…/models_v03.zarr" />
-          </div>
-          <label class="nd-file" id="storeDropZone">
-            <input id="storeFolder" type="file" data-neurodesk-input="model" webkitdirectory multiple aria-label="Choose a local model store folder" />
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            <span>Choose a local model store folder</span>
-          </label>
-          <p id="storeInfo" class="nd-file-info" hidden></p>
-          <button id="clearCacheButton" class="nd-btn nd-btn-secondary" type="button">Clear cached models</button>
         </div>
       </details>
 
