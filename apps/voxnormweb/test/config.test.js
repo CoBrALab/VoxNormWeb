@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, defaultThreads, outsideCsf, parseThreads, parseZLimit } from "../src/config.ts";
+import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine } from "../src/config.ts";
+import { STEPS } from "@neurodesk/voxnormweb/pipeline";
+
+test("the log has one line per raw step as it starts, and one for the whole DWI correction", () => {
+  const lines = (correction) => STEPS.map(({ id, label }) => stepLogLine(id, label, correction)).filter((line) => line !== null);
+  assert.deepEqual(lines("reverse"), [
+    "T1 brain mask (SynthStrip, no CSF)",
+    "T1 bias correction (N4)",
+    "T1 denoising (Rician)",
+    "Tissue probabilities (SynthSeg)",
+    "DWI correction (susceptibility field, eddy currents, outliers)",
+    "DTI and NODDI fits",
+    "FA → T1 (rigid) and the FA channel",
+    "T1 → UK Biobank template",
+    "Maps to UK Biobank space",
+  ]);
+  assert.deepEqual(lines("syn"), lines("reverse"));
+  assert.ok(lines("none").includes("DWI correction (eddy currents, outliers)"));
+});
 
 test("app id is lowercase kebab-case and config is frozen", () => {
   assert.match(APP.id, /^[a-z][a-z0-9-]*$/);

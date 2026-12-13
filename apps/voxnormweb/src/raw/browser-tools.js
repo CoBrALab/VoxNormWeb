@@ -71,8 +71,10 @@ async function synthsegMaxVoxels() {
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, bet, mindgrab, fitWorker,
  *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, greedyWorker, fieldFit } absolute URLs
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
+ * @param onLog a line for the technical log
+ * @param onProgress a line of a tool's progress (shoreline, SyN-SDC), for the status bar only
  */
-export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {} }) {
+export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {}, onProgress = () => {} }) {
   const maxVoxels = await synthsegMaxVoxels();
   if (synthsegVoxelSizeMm !== 1) onLog(`SynthSeg at ${synthsegVoxelSizeMm} mm (testing setting): the tissue maps will not match nm_pipeline's`);
   const isolated = self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined";
@@ -162,7 +164,6 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
     },
     async fieldFromReverse({ image1, image2, dims, voxel, phaseEncodingDirection, totalReadoutTime }) {
       const out = sdc.pyhysco(Float64Array.from(image1), Float64Array.from(image2), dims, voxel, { phaseEncodingDirection, totalReadoutTime });
-      onLog(`PyHySCO: ${out.iterations} iterations`);
       return Float32Array.from(out.field);
     },
     // SyN-SDC with the T1; the field in Hz on the series' grid. The EPI mask is MindGrab's, as in Node.
@@ -183,13 +184,13 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       const result = await correctSusceptibility({
         dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration: "greedy",
         phaseEncodingDirection, totalReadoutTime, runtime,
-        onProgress: (event) => event?.stage && onLog(`SyN-SDC: ${event.stage}`),
+        onProgress: (event) => event?.stage && onProgress(`SyN-SDC: ${event.stage}`),
       });
       return (await readVolume(result.files[result.names.field])).data;
     },
     async shoreline({ files, args }) {
       shoreline ??= await loadShoreline({ threadsUrl: urls.shorelineThreads, singleUrl: urls.shorelineSingle, threads: plan.shoreline });
-      return runShoreline({ api: shoreline.api, files, args, onLog: (line) => onLog(withoutElapsed(line)) });
+      return runShoreline({ api: shoreline.api, files, args, onLog: (line) => onProgress(withoutElapsed(line)) });
     },
     // One niimath dtifit worker: without NODDI, fitVolume returns before its chunk workers.
     async fitDti({ volume, bvals, bvecs, mask }) {

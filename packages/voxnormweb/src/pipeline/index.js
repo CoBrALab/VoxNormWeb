@@ -162,10 +162,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
     // In the browser SynthSeg's GPU buffer holds a brain-sized crop, not a whole head: tools that
     // set synthsegMaxVoxels get cropForSynthseg's crop, which keeps SynthSeg's grid and rescale.
     let input = t1Denoised;
-    if (synthsegLimit) {
-      input = cropForSynthseg(t1Denoised, t1Mask, synthsegLimit);
-      if (input !== t1Denoised) onLog(`SynthSeg on a ${input.dims.join("×")} crop around the brain (GPU memory)`);
-    }
+    if (synthsegLimit) input = cropForSynthseg(t1Denoised, t1Mask, synthsegLimit);
     const posteriors = await tools.synthseg(f32(input));
     // a01: each tissue map resampled linearly onto t1_reorient's grid.
     const out = {};
