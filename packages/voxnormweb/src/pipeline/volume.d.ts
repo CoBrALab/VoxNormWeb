@@ -8,8 +8,8 @@ export interface Volume {
 
 /** A volume from NIfTI bytes (gzipped or not), as float32. */
 export function readVolume(bytes: Uint8Array): Promise<Volume>;
-/** Uncompressed NIfTI-1 bytes, float32 or uint8; the sform and qform both hold the affine. */
-export function writeNifti(volume: Pick<Volume, "dims" | "affine" | "data"> & { frames?: number }, options?: { type?: "float32" | "uint8" }): Uint8Array;
+/** Uncompressed NIfTI-1 bytes, float32 or uint8; the sform and qform both hold the affine; `zscore` sets NIFTI_INTENT_ZSCORE. */
+export function writeNifti(volume: Pick<Volume, "dims" | "affine" | "data"> & { frames?: number }, options?: { type?: "float32" | "uint8"; zscore?: boolean }): Uint8Array;
 export function voxelCount(volume: Pick<Volume, "dims">): number;
 /** `data` on `like`'s grid. */
 export function withData(like: Volume, data: Float32Array, frames?: number): Volume;

@@ -9,19 +9,23 @@ One diffusion microstructure measure with its own normative models: FA, MD (from
 _Avoid_: modality, metric, measure, response variable
 
 **Map**:
-One subject's image of one marker, already in template space.
+One subject's image of one marker, already in UKB space.
 _Avoid_: scan, volume, image (alone)
 
-**Template space**:
-The UK Biobank 2 mm grid (97×115×97) that every map and every model shares.
-_Avoid_: UKB space, MNI space, standard space
+**UKB space**:
+The UK Biobank 2 mm grid (97×115×97) that every map and every model shares. Also called template space.
+_Avoid_: MNI space, standard space
+
+**Native space**:
+The subject's own T1 space. A raw run takes its z-maps back here, through the inverse of the T1 → UKB registration, for download.
+_Avoid_: subject space, T1 space
 
 **Tissue map**:
-One subject's SynthSeg probability of CSF (probCSF) or of white matter (probWM) in template space. The models use its log as a covariate.
+One subject's SynthSeg probability of CSF (probCSF) or of white matter (probWM) in UKB space. The models use its log as a covariate.
 _Avoid_: segmentation, tissue mask, posterior
 
 **Background image**:
-A structural image of the subject (T1-weighted or FLAIR), registered to template space at any resolution, shown under a z-map for display only.
+A structural image of the subject shown under a z-map, for display only. In maps mode it is the user's T1-weighted or FLAIR image, registered to UKB space at any resolution. In raw mode it is the subject's processed T1, rigidly turned and moved into UKB orientation (not stretched), with the z-maps taken back onto it.
 _Avoid_: anatomy, underlay, template
 
 **Covariates**:
@@ -35,7 +39,7 @@ _Avoid_: site correction, harmonisation
 ## Models
 
 **Store**:
-The published set of trained voxel models for every marker, together with the template-space grid they live on.
+The published set of trained voxel models for every marker, together with the UKB-space grid they live on.
 _Avoid_: model file, database, zarr (alone)
 
 **Voxel model**:
@@ -43,7 +47,7 @@ The fitted normative distribution of one marker at one voxel, as a function of t
 _Avoid_: regression, fit, BLR (alone)
 
 **Modelled voxel**:
-A voxel of template space for which the store holds a voxel model of the marker in question.
+A voxel of UKB space for which the store holds a voxel model of the marker in question.
 _Avoid_: valid voxel, in-mask voxel
 
 **Training range**:

@@ -2,7 +2,7 @@
 
 VoxNormWeb scores one person's diffusion microstructure maps against voxelwise normative models of the UK Biobank population and writes a z-score map for each. It starts from raw DWI and T1 data or from maps already in UK Biobank space. Everything runs in the browser: the data are never uploaded, and the only downloads are the model store and, for raw data, pinned model files.
 
-- **Raw data** (*Raw DWI and T1*): see [Raw data](#raw-data).
+- **Raw data** (*Raw DWI and T1*, the default): see [Raw data](#raw-data).
 - **Inputs** (*Maps in UK Biobank space*):
   - FA and MD (DTI), and ICVF, ISOVF and OD (NODDI) maps, any subset (ISOVF needs FA too: it is scored only where FA is a number other than 0), processed as in nm_pipeline and on the UK Biobank 2 mm grid (97×115×97);
   - the subject's SynthSeg CSF and white-matter probability maps (`probCSF`, `probWM`) on the same grid, which are required;
@@ -15,7 +15,7 @@ VoxNormWeb scores one person's diffusion microstructure maps against voxelwise n
   The app refuses a store fitted with any other design.
 - **Site:** the subject is scored as nm_pipeline's `--mode apply` scores an unknown site: at their sex, and at the store's most common scanner and sequence (for UK Biobank, cheadle and UKB). **Site effects are not removed**; the page says so next to the inputs.
 - **Never extrapolated:** an age or tissue probability outside a voxel's training range is scored at the range's nearest end, as nm_pipeline does. The log says how many voxels this affected.
-- **Output:** on the input's grid:
+- **Output** (maps; for raw data see [Raw data](#raw-data)): on the input's grid:
   - `<MARKER>_zscore.nii.gz`, with NIfTI intent 5 (z-score). Voxels that were not scored are written as 0 ([ADR-0002](docs/adr/0002-missing-voxels-written-as-zero.md)).
   - `<MARKER>_outside_range.nii.gz`, a uint8 mask of the covariates clamped at each voxel (1 age, 2 CSF, 4 WM, summed). It is download only.
 - **Display:** colour saturates at |z| = L, 3 by default (as in the proc_nm figures). The **±|z|** box in the viewer toolbar sets L from 0.5 to 20. Downloads keep the true values.
@@ -29,11 +29,18 @@ Terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
 
 Drop or pick, in one go or in turn (for example `anat/`, then `dwi/`):
 
-- the DWI series with its `.bval`, `.bvec` and BIDS `.json` (the phase-encoding direction and total readout time come from the sidecar, or are entered by hand);
+- the DWI series with its `.bval`, `.bvec` and BIDS `.json` (the phase-encoding direction comes from the sidecar, or is entered by hand). There is no readout-time field: the pipeline always uses 0.05 s, because field estimation divides by the readout time and eddy multiplies by it again, so it does not change the maps ([#27](https://github.com/CoBrALab/VoxNormWeb/issues/27));
 - a T1-weighted image (`*_T1w`, or the one other image);
 - optionally a reverse phase-encoding image: a second, shorter series with its `.bval`, or a BIDS field map `*_epi` (its first volume is the b0). It must be on the series' grid.
 
-The page runs [`runRawPipeline`](../../packages/voxnormweb/src/pipeline/index.js) in a worker, with each neurodesk package's browser build as its tools (`src/raw/browser-tools.js`), then scores the maps it makes as in maps mode. The UK Biobank-space T1 becomes the viewer's background, for checking the registration.
+The viewer shows the T1 as soon as it is uploaded. The page runs [`runRawPipeline`](../../packages/voxnormweb/src/pipeline/index.js) in a worker, with each neurodesk package's browser build as its tools (`src/raw/browser-tools.js`), then scores the maps it makes as in maps mode. Then [`nativeOutputs`](../../packages/voxnormweb/src/pipeline/native.js) (in `src/raw/native-worker.js`) takes the z-maps back to the subject's T1 through the inverse of the registration: affine⁻¹, then the inverse SVF warp ([#29](https://github.com/CoBrALab/VoxNormWeb/issues/29)).
+
+- **View:** the processed T1 is turned and moved into UKB orientation, without scaling or shear. The rotation is the polar rotation of the 12-dof affine. The translation keeps the brain mask's centre where the affine puts it. The brain keeps its own shape and size. The z-maps are drawn on a 2 mm grid of the same extent: B-spline (order 4), and zero outside the scored region, which is resampled with nearest neighbour so that the B-spline does not overshoot at its edge. The location line gives the true z of the UKB voxel under the crosshair.
+- **Downloads, in native space:** they open together in any viewer, with no transform.
+  - `<MARKER>_zscore_native.nii.gz`: each z-map at 2 mm on the T1's orientation and extent (z-score intent), interpolated and masked as in the view.
+  - `T1_processed_native.nii.gz`: the processed T1 on its own grid, not resampled. It is bias-corrected, denoised and scaled 0 to 100, in `fslreorient2std` axis order.
+
+  There are no out-of-range masks and no UKB-space files.
 
 | Stage | Tools |
 |---|---|
@@ -46,13 +53,14 @@ The page runs [`runRawPipeline`](../../packages/voxnormweb/src/pipeline/index.js
 - **WebGPU** is needed for SynthSeg. Its largest GPU buffer is 288 bytes per padded voxel, so a whole 1 mm head (about 4 GiB) does not fit: SynthSeg runs on a crop around the brain that keeps its 32-voxel grid and intensity rescale, sized to the device's buffer limit. A brain too large even for that is refused right after SynthStrip.
 - **Templates:** the four UK Biobank templates nm_pipeline registers to ship with the app ([`assets/`](assets/README.md)).
 - **Time:** about 20 minutes on one ADNI session in headless Chromium without a GPU; the denoising, the fits and the registration take most of it.
-- **Threads:** **Advanced settings → Threads** (raw mode) sets how many CPU threads preprocessing may use (empty: all the threads the browser reports). The steps run one after another, so each threaded tool gets the whole budget within its own limit ([`src/raw/threads.js`](src/raw/threads.js)): SynthStrip (ONNX Runtime); DenoiseImage, which runs in z-slabs with a 16-slice halo, one single-threaded module per slab, and gives the one-thread result ([`src/raw/denoise-slabs.js`](src/raw/denoise-slabs.js)); SyN-SDC, at most two registrations at once; shoreline (at most 8); the NODDI fit's chunk workers; and greedy (its threaded build, at most 8 threads as upstream's greedy app; one thread runs the single-threaded build). The DTI fit (one niimath dtifit worker), N4, BET and PyHySCO run on one thread (N4: the pinned ITK-Wasm toolchain builds ITK without threads); MindGrab's CPU backend sizes its own pool. Every tool but the NODDI workers is WebAssembly with shared memory, which needs cross-origin isolation; without it they run on one thread.
+- **Advanced settings** (raw mode only): the susceptibility correction (chosen from the files: PyHySCO with a reverse image, otherwise SyN-SDC) and the threads.
+- **Threads:** **Advanced settings → Threads** sets how many CPU threads preprocessing may use: 8 by default, or all the threads the browser reports if it reports fewer. The steps run one after another, so each threaded tool gets the whole budget within its own limit ([`src/raw/threads.js`](src/raw/threads.js)): SynthStrip (ONNX Runtime); DenoiseImage, which runs in z-slabs with a 16-slice halo, one single-threaded module per slab, and gives the one-thread result ([`src/raw/denoise-slabs.js`](src/raw/denoise-slabs.js)); SyN-SDC, at most two registrations at once; shoreline (at most 8); the NODDI fit's chunk workers; and greedy (its threaded build, at most 8 threads as upstream's greedy app; one thread runs the single-threaded build). The DTI fit (one niimath dtifit worker), N4, BET and PyHySCO run on one thread (N4: the pinned ITK-Wasm toolchain builds ITK without threads); MindGrab's CPU backend sizes its own pool. Every tool but the NODDI workers is WebAssembly with shared memory, which needs cross-origin isolation; without it they run on one thread.
 - **Fidelity:** every step but SynthSeg gives the Node pipeline's output exactly; how the Node pipeline compares with nm_pipeline is in [validation/raw-pipeline](../../packages/voxnormweb/validation/raw-pipeline/README.md).
 - **Testing settings** (page address, never set by the app): `?synthsegVoxelSize=1.5` runs SynthSeg at 1.5 mm for software WebGPU, whose 1 GiB buffers are too small at 1 mm (its tissue maps do not match nm_pipeline's); `?keepIntermediate` downloads every intermediate as one zip.
 
 ## Model store
 
-Until a public store is pinned (`DEFAULT_STORE_URL` in `src/config.ts`), choose one under **Advanced settings**. You can pick a local copy of the store folder, or enter a URL served with HTTP Range requests and CORS:
+Until a public store is pinned (`DEFAULT_STORE_URL` in `src/config.ts`), choose one under **Normative models**. You can pick a local copy of the store folder, or enter a URL served with HTTP Range requests and CORS:
 
 ```bash
 node e2e/serve-store.mjs /path/to/models_v03.zarr 8765

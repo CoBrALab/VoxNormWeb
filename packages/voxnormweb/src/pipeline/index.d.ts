@@ -2,6 +2,8 @@ import type { Volume } from "./volume.js";
 
 export { readVolume, writeNifti } from "./volume.js";
 export type { Volume } from "./volume.js";
+export { nativeOutputs } from "./native.js";
+export type { NativeOutputs } from "./native.js";
 
 export type StepId = "t1-mask" | "t1-n4" | "t1-denoise" | "t1-segment" | "dwi-field" | "dwi-correct" | "dwi-fit" | "register-fa" | "register-ukb" | "resample";
 /** The steps in order, with weights (about a tenth of each step's seconds in the browser) for one overall progress fraction. */
@@ -9,6 +11,8 @@ export const STEPS: ReadonlyArray<{ id: StepId; label: string; weight: number }>
 export type Correction = "reverse" | "syn" | "none";
 /** The susceptibility corrections: from a reverse-PE b0 (PyHySCO), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];
+/** The total readout time (s) of every series: field estimation and eddy both use it, so it does not change the maps. */
+export const READOUT_TIME: number;
 
 export interface RawInputs {
   /** NIfTI bytes. */
@@ -19,8 +23,6 @@ export interface RawInputs {
   bvec: string;
   /** BIDS code: i, i-, j, j-, k or k-. */
   phaseEncodingDirection: string;
-  /** Seconds; needed by the "reverse" and "syn" corrections. */
-  totalReadoutTime: number | null;
   correction: Correction;
   /** NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used). */
   reverseB0?: Uint8Array;
@@ -68,6 +70,8 @@ export type UkbMapName = "FA" | "MD" | "ICVF" | "ISOVF" | "OD" | "probCSF" | "pr
 export interface RawResult {
   /** UK Biobank 2 mm maps (ICVF, ISOVF and OD only with NODDI's shells). */
   maps: Partial<Record<UkbMapName, Volume>>;
+  /** What nativeOutputs takes the z-maps back to the T1 with: the processed T1, its brain mask, the UKB → T1 affine text and the inverse warp bytes. */
+  native: { t1: Volume; t1Mask: Volume; affine: string; warpInverse: Uint8Array };
   /** Named volumes, NIfTI bytes and transform texts, for QC and validation. */
   intermediate: Record<string, Volume | Uint8Array | string>;
   plan: unknown;

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, runRawPipeline, STEPS } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, runRawPipeline, STEPS } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -233,7 +233,6 @@ function mockRun(overrides = {}) {
     bval: `${bvals.join(" ")}\n`,
     bvec: `${bvecRows}\n`,
     phaseEncodingDirection: "j",
-    totalReadoutTime: 0.05,
     correction: "none",
     ...overrides,
   };
@@ -249,7 +248,6 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
   for (const [overrides, message] of [
     [{ correction: undefined }, /"undefined" is not one of reverse, syn, none/],
     [{ correction: "pyhysco" }, /"pyhysco" is not one of/],
-    [{ correction: "syn", totalReadoutTime: undefined }, /total readout time/],
     [{ phaseEncodingDirection: "y" }, /not one of i, i-, j, j-, k, k-/],
     [{ correction: "reverse" }, /needs the reverse-PE image/],
   ]) {
@@ -385,4 +383,24 @@ test("cropForSynthseg pads the percentiles in float32 and never over brain voxel
   assert.ok(brain > 1e6);
   assert.equal(changed, 0, "brain voxels keep their clipped values");
   assert.ok(atHigh >= Math.ceil(0.005 * (crop.data.length - 1)) + 2, "enough voxels at the 99.5th percentile");
+});
+
+test("runRawPipeline uses one fixed readout time for the field and for eddy's acqp", async () => {
+  const { inputs, templates, tools } = mockRun({ correction: "syn" });
+  let fieldReadout = null;
+  let acqp = null;
+  const { fieldFromT1, shoreline } = tools;
+  tools.fieldFromT1 = async (options) => {
+    fieldReadout = options.totalReadoutTime;
+    return fieldFromT1(options);
+  };
+  tools.shoreline = async (options) => {
+    acqp = new TextDecoder().decode(options.files.acqp);
+    return shoreline(options);
+  };
+  const result = await runRawPipeline({ inputs, templates, tools });
+  assert.equal(READOUT_TIME, 0.05);
+  assert.equal(fieldReadout, READOUT_TIME);
+  assert.match(acqp, / 0\.05\n$/);
+  assert.ok(result.native.affine && result.native.t1 && result.native.t1Mask, "the native view's inputs are returned");
 });

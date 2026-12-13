@@ -17,6 +17,7 @@ import { cropForSynthseg, planSynthsegCrop, SYNTHSEG_BYTES_PER_VOXEL, normalizeT
 import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, voxelCount, withData, writeNifti } from "./volume.js";
 
 export { readVolume, writeNifti } from "./volume.js";
+export { nativeOutputs } from "./native.js";
 
 /**
  * The steps in order, with weights for one overall progress fraction: about a tenth of each
@@ -41,6 +42,12 @@ const MARKER_MAPS = Object.freeze(["FA", "MD", "ICVF", "OD"]);
 export const CORRECTIONS = Object.freeze(["reverse", "syn", "none"]);
 /** How far (mm) the reverse-PE image's affine may stray from the series' before it counts as another grid. */
 const GRID_TOLERANCE = 1e-3;
+/**
+ * The total readout time (s), the same for every series. Field estimation divides by it and eddy's
+ * acqp multiplies by it again, so any one value used for both gives the same correction (#27);
+ * only the field_hz intermediate's units depend on it.
+ */
+export const READOUT_TIME = 0.05;
 const MATRIX_IDENTITY = "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -86,14 +93,16 @@ export async function nmDenoise(volume, mask, denoise) {
  * Runs the whole pipeline. Every input is checked before the first tool runs.
  * @param inputs.t1 NIfTI bytes
  * @param inputs.dwi NIfTI bytes; inputs.bval, inputs.bvec FSL text
- * @param inputs.phaseEncodingDirection BIDS code (i, i-, j, j-, k, k-); inputs.totalReadoutTime s
+ * @param inputs.phaseEncodingDirection BIDS code (i, i-, j, j-, k, k-); the total readout time is
+ *   always READOUT_TIME
  * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used)
  * @param inputs.reverseBval optional bval text for the reverse image (without it, its frame 0 is taken as the b0)
  * @param inputs.correction required: "reverse" | "syn" | "none" (CORRECTIONS)
  * @param templates { t1 (1 mm), fa (1 mm), t1_2mm, mask } NIfTI bytes of the UKB templates
  * @param tools the injected tools (see validation/raw-pipeline/node-tools.mjs for one set)
  * @returns { maps: {FA, MD, ICVF, ISOVF, OD, probCSF, probWM, mask} volumes in UKB 2 mm space,
- *   intermediate: named volumes and texts for QC and validation, plan, timings }
+ *   native: { t1, t1Mask, affine, warpInverse }, what nativeOutputs (native.js) takes the z-maps
+ *   back to the T1 with, intermediate: named volumes and texts for QC and validation, plan, timings }
  */
 export async function runRawPipeline({ inputs, templates, tools, onStep = () => {}, onLog = () => {}, signal }) {
   const timings = {};
@@ -113,9 +122,8 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   // --- Inputs: every check before the first tool runs ---
   if (!CORRECTIONS.includes(inputs.correction)) throw new Error(`Susceptibility correction "${inputs.correction}" is not one of ${CORRECTIONS.join(", ")}.`);
   const pe = inputs.phaseEncodingDirection;
-  const readout = inputs.totalReadoutTime;
+  const readout = READOUT_TIME;
   peVector(pe);
-  if (inputs.correction !== "none" && !(readout > 0)) throw new Error("Give the series' total readout time in seconds.");
   const raw = await readVolume(inputs.dwi);
   const { bvals, bvecs } = parseGradients(inputs.bval, inputs.bvec, raw.frames);
   const plan = planFits(bvals);
@@ -188,7 +196,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       "mask.nii": writeNifti(eddyMask, { type: "uint8" }),
       bvals: encoder.encode(text.bval),
       bvecs: encoder.encode(text.bvec),
-      acqp: encoder.encode(`${vector.join(" ")} ${readout > 0 ? readout : 0.05}\n`),
+      acqp: encoder.encode(`${vector.join(" ")} ${readout}\n`),
       index: encoder.encode(`${bvals.map(() => 1).join(" ")}\n`),
     };
     const args = ["--imain=dwi.nii", "--mask=mask.nii", "--acqp=acqp", "--index=index", "--bvecs=bvecs", "--bvals=bvals", "--out=out",
@@ -228,7 +236,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   });
   intermediate.fa_to_t1 = rigid;
   intermediate.FA_linregT1_nlm_extracted_1mm = faChannel;
-  const { affine, warp } = await step("register-ukb", async () => {
+  const { affine, warp, warpInverse } = await step("register-ukb", async () => {
     // a03 (nm_greedy_register): T1 and FA channels, weight 1 each; NCC 4x4x4; -gm the UKB mask,
     // -mm the T1 mask; the affine starts from the masks' centres of mass.
     const channels = new greedy.RegistrationChannels();
@@ -241,7 +249,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       const affine = channels.register_affine(12, "NCC 4x4x4", "100x50x10", false, comInit(ukbMask, t1Mask));
       const result = channels.register_svf("NCC 4x4x4", "100x70x40", affine, 0);
       try {
-        return { affine, warp: result.forward };
+        return { affine, warp: result.forward, warpInverse: result.inverse };
       } finally {
         result.free?.();
       }
@@ -251,11 +259,12 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   });
   intermediate.t1_to_ukb_affine = affine;
   intermediate.t1_to_ukb_warp = warp;
+  intermediate.t1_to_ukb_warp_inverse = warpInverse;
 
   // --- UK Biobank space (a05) ---
   const maps = await step("resample", () => resampleToUkb({ t1, t1Mask, t1Norm, tissues, fits, rigid, affine, warp, templates, tools }));
 
-  return { maps, intermediate, plan, timings, shorelineLog: corrected.log };
+  return { maps, native: { t1: t1Norm, t1Mask, affine, warpInverse }, intermediate, plan, timings, shorelineLog: corrected.log };
 }
 
 /**

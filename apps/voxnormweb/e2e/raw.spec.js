@@ -8,7 +8,7 @@
 // give nm_pipeline's tissue maps. On a machine
 // without internet (a cluster node), VOXNORMWEB_MODEL_CACHE names a folder holding the pinned
 // Hugging Face files at their URL paths; the test serves them from there. VOXNORMWEB_RAW_THREADS
-// fills Advanced settings → Threads (empty: all the threads the browser reports).
+// fills Advanced settings → Threads (empty: 8, or fewer on a smaller device).
 import { test, expect } from "@playwright/test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -72,15 +72,17 @@ test.describe("raw DWI + T1", () => {
       if (download.suggestedFilename() === "raw_intermediate.zip") saving.push(download.saveAs(testInfo.outputPath("raw_intermediate.zip")));
     });
     await page.goto(query.size ? `/?${query}` : "/");
-    await page.locator("#modeRaw").check();
+    await expect(page.locator("#modeRaw")).toBeChecked();
     await page.locator("#rawInput").setInputFiles(files);
     await expect(page.locator("#rawFileList")).toContainText("T1:");
     await page.locator("#age").fill(AGE);
     await page.locator("#sex").selectOption(SEX);
-    await page.locator("#advancedSettings > summary").click();
     await page.locator("#storeUrl").fill(`http://127.0.0.1:${server.address().port}/`);
     await page.locator("#storeUrl").dispatchEvent("change");
-    if (THREADS) await page.locator("#threads").fill(THREADS);
+    if (THREADS) {
+      await page.locator("#advancedSettings > summary").click();
+      await page.locator("#threads").fill(THREADS);
+    }
     await expect(page.locator("#runButton")).toBeEnabled();
     await page.locator("#runButton").click();
     // Log each status change with its time, so a slow or failed step shows where it stopped.
@@ -103,12 +105,16 @@ test.describe("raw DWI + T1", () => {
     writeFileSync(testInfo.outputPath("technical.log"), technical ?? "");
     const rows = page.locator("#resultList").getByRole("button", { name: "Download", exact: true });
     const count = await rows.count();
-    expect(count).toBeGreaterThan(0);
+    expect(count).toBeGreaterThan(1);
+    const names = [];
     for (let k = 0; k < count; k++) {
       const download = page.waitForEvent("download");
       await rows.nth(k).click();
       const file = await download;
+      names.push(file.suggestedFilename());
       await file.saveAs(testInfo.outputPath(file.suggestedFilename()));
     }
+    // Native space only: the z-maps at 2 mm and the processed T1; no out-of-range masks.
+    expect(names.filter((name) => !/^(FA|MD|ICVF|ISOVF|OD)_zscore_native\.nii\.gz$/.test(name))).toEqual(["T1_processed_native.nii.gz"]);
   });
 });

@@ -36,19 +36,18 @@ test("without a reverse image the correction is SyN-SDC, and two unnamed images 
   assert.equal(defaultCorrection(sorted), "syn");
 });
 
-test("the sidecar gives the direction and readout only when valid", () => {
-  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "j-", TotalReadoutTime: 0.05 }), { direction: "j-", readout: 0.05 });
-  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "y", TotalReadoutTime: -1 }), { direction: null, readout: null });
-  assert.deepEqual(acquisitionFromSidecar(null), { direction: null, readout: null });
+test("the sidecar gives the direction only when valid, and never a readout time", () => {
+  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "j-", TotalReadoutTime: 0.05 }), { direction: "j-" });
+  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "y" }), { direction: null });
+  assert.deepEqual(acquisitionFromSidecar(null), { direction: null });
 });
 
 test("a run lists what it still needs", () => {
   const files = ["sub-01_T1w.nii.gz", "dwi.nii.gz", "dwi.bval", "dwi.bvec"].map(file);
   const sorted = sortRawFiles(files, new Map([[files[2], 30]]));
-  assert.deepEqual(missingForRun(sorted, { direction: "j", readout: 0.05, correction: "syn" }), []);
-  assert.deepEqual(missingForRun(sorted, { direction: "", readout: null, correction: "syn" }), ["the phase-encoding direction", "the total readout time"]);
-  assert.deepEqual(missingForRun(sorted, { direction: "j", readout: null, correction: "none" }), [], "no correction needs no readout time");
-  assert.equal(missingForRun(sorted, { direction: "j", readout: 0.05, correction: "reverse" }).length, 1);
+  assert.deepEqual(missingForRun(sorted, { direction: "j", correction: "syn" }), [], "no readout time is needed");
+  assert.deepEqual(missingForRun(sorted, { direction: "", correction: "syn" }), ["the phase-encoding direction"]);
+  assert.equal(missingForRun(sorted, { direction: "j", correction: "reverse" }).length, 1);
 });
 
 test("a BIDS field map *_epi without a .bval is the reverse image when there is no second series", () => {

@@ -70,11 +70,13 @@ export function addRawFiles(previous: File[], added: File[]): File[] {
   return [...previous.filter((f) => !names.has(f.name)), ...added];
 }
 
-/** The phase-encoding direction and total readout time a BIDS sidecar gives, if any. */
-export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null): { direction: string | null; readout: number | null } {
+/**
+ * The phase-encoding direction a BIDS sidecar gives, if any. Its TotalReadoutTime is not read: the
+ * pipeline uses one fixed value, which does not change the maps (READOUT_TIME, #27).
+ */
+export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null): { direction: string | null } {
   const direction = typeof sidecar?.PhaseEncodingDirection === "string" && (PE_DIRECTIONS as readonly string[]).includes(sidecar.PhaseEncodingDirection) ? sidecar.PhaseEncodingDirection : null;
-  const readout = typeof sidecar?.TotalReadoutTime === "number" && sidecar.TotalReadoutTime > 0 ? sidecar.TotalReadoutTime : null;
-  return { direction, readout };
+  return { direction };
 }
 
 /** The correction to use: a reverse-PE image gives PyHySCO, otherwise SyN-SDC with the T1. */
@@ -83,13 +85,12 @@ export function defaultCorrection(files: RawFiles): Correction {
 }
 
 /** What is still missing before a raw run can start, as short phrases; empty when ready. */
-export function missingForRun(files: RawFiles, { direction, readout, correction }: { direction: string; readout: number | null; correction: Correction }): string[] {
+export function missingForRun(files: RawFiles, { direction, correction }: { direction: string; correction: Correction }): string[] {
   const missing: string[] = [];
   if (!files.t1) missing.push("a T1-weighted image (*_T1w.nii.gz)");
   if (!files.dwi) missing.push("the DWI series with its .bval and .bvec");
   else if (!files.bvec) missing.push(`${files.dwi.name}'s .bvec`);
   if (!(PE_DIRECTIONS as readonly string[]).includes(direction)) missing.push("the phase-encoding direction");
-  if (correction !== "none" && !(readout !== null && readout > 0)) missing.push("the total readout time");
   if (correction === "reverse" && !files.reverse) missing.push("the reverse phase-encoding image (or choose another correction)");
   return missing;
 }

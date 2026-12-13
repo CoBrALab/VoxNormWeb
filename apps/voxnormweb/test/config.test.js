@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APP, parseThreads, parseZLimit } from "../src/config.ts";
+import { APP, DEFAULT_THREADS, defaultThreads, parseThreads, parseZLimit } from "../src/config.ts";
 
 test("app id is lowercase kebab-case and config is frozen", () => {
   assert.match(APP.id, /^[a-z][a-z0-9-]*$/);
@@ -12,8 +12,12 @@ test("the display limit is a |z| between 0.5 and 20", () => {
   for (const text of ["", " ", "0", "-3", "0.4", "21", "abc", "NaN", "Infinity"]) assert.equal(parseZLimit(text), null, text);
 });
 
-test("the thread budget is a whole number from 1 to the device's threads, all of them when empty", () => {
-  for (const [text, threads] of [["", 22], ["  ", 22], ["1", 1], [" 8 ", 8], ["22", 22]]) assert.equal(parseThreads(text, 22), threads, text);
+test("the thread budget is a whole number from 1 to the device's threads, 8 (or fewer) when empty", () => {
+  assert.equal(DEFAULT_THREADS, 8);
+  for (const [text, threads] of [["", 8], ["  ", 8], ["1", 1], [" 8 ", 8], ["22", 22]]) assert.equal(parseThreads(text, 22), threads, text);
+  assert.equal(parseThreads("", 4), 4, "the default is capped at the device's threads");
+  assert.equal(defaultThreads(22), 8);
+  assert.equal(defaultThreads(6), 6);
   for (const text of ["0", "-1", "23", "2.5", "abc", "NaN", "Infinity"]) assert.equal(parseThreads(text, 22), null, text);
   assert.equal(parseThreads("", 0), 1, "a device that reports no threads gets 1");
   assert.equal(parseThreads("2", Number.NaN), null);
