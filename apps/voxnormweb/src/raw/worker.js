@@ -3,7 +3,8 @@
 //   in:  { urls, inputs, templates, settings }  asset URLs; runRawPipeline's inputs and template
 //        bytes; settings.threads, the thread budget; settings.synthsegVoxelSizeMm and
 //        settings.keepIntermediate (testing only)
-//   out: { step: { id, state, seconds } } and { log } while it runs,
+//   out: { step: { id, state, seconds } }, { log } (technical log) and { progress } (status bar
+//        only: shoreline's and SyN-SDC's progress lines) while it runs,
 //        then { result: { maps, native, timings, intermediate? } } (volumes as NIfTI bytes,
 //        transforms as text; native: what native-worker.js takes the z-maps back to the T1 with)
 //        or { error }
@@ -12,8 +13,9 @@ import { browserTools } from "./browser-tools.js";
 
 self.onmessage = async ({ data: { urls, inputs, templates, settings = {} } }) => {
   const onLog = (line) => self.postMessage({ log: String(line) });
+  const onProgress = (line) => self.postMessage({ progress: String(line) });
   try {
-    const tools = await browserTools({ urls, threads: settings.threads, synthsegVoxelSizeMm: settings.synthsegVoxelSizeMm, onLog });
+    const tools = await browserTools({ urls, threads: settings.threads, synthsegVoxelSizeMm: settings.synthsegVoxelSizeMm, onLog, onProgress });
     const result = await runRawPipeline({
       inputs,
       templates,

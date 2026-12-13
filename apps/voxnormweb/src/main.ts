@@ -48,7 +48,7 @@ import {
   type SubjectMap,
   type TissueCovariate,
 } from "@neurodesk/voxnormweb";
-import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RANGE, defaultThreads, outsideCsf, parseThreads, parseZLimit } from "./config.ts";
+import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RANGE, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine } from "./config.ts";
 import { cachingFetch, clearModelCache, pruneOldCaches } from "./model-store/persistent-cache.ts";
 import { createZViewer } from "./viewer.ts";
 import { acquisitionFromSidecar, addRawFiles, defaultCorrection, missingForRun, sortRawFiles, type Correction, type RawFiles } from "./raw/inputs.ts";
@@ -894,6 +894,7 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
   progress.startTimer();
   let maps: Record<string, Uint8Array>;
   let context: RawContext;
+  let stepLabel = "";
   try {
     await ensureStore(); // fail early, before the long run, if the store cannot open
     showStatus("Loading the UK Biobank templates…");
@@ -912,12 +913,17 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
       templates,
       threads,
       signal: controller.signal,
-      onStep: (label, fraction, seconds) => {
+      onStep: ({ id, label }, fraction, seconds) => {
         progress.setProgress(fraction);
-        if (seconds === undefined) showStatus(`${label}…`);
-        else log.log(`${label}: ${seconds.toFixed(0)} s`, "info");
+        if (seconds !== undefined) return; // the step's seconds go to timings.json, not the log
+        stepLabel = label;
+        showStatus(`${label}…`);
+        const line = stepLogLine(id, label, settings.correction);
+        if (line) log.log(line, "info");
       },
       onLog: (line) => log.log(line, "info"),
+      // shoreline's and SyN-SDC's progress, under the step they belong to: status bar only.
+      onProgress: (line) => showStatus(`${stepLabel}… ${line}`),
     });
     maps = result.maps;
     context = { native: result.native, ukb: templates.t1_2mm, threads };

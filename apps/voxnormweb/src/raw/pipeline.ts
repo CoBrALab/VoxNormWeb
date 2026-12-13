@@ -77,15 +77,17 @@ function testSettings() {
 
 /**
  * Runs the raw pipeline in its worker on at most `threads` CPU threads (see threads.js). onStep
- * gets each step's label as it starts and the overall fraction done.
+ * gets each step as it starts and ends (with its seconds) and the overall fraction done; onLog a
+ * line for the technical log; onProgress a tool's progress line, for the status bar only.
  */
-export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog }: {
+export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog, onProgress }: {
   inputs: RawInputs;
   templates: Templates;
   threads: number;
   signal: AbortSignal;
-  onStep: (label: string, fraction: number, seconds?: number) => void;
+  onStep: (step: { id: StepId; label: string }, fraction: number, seconds?: number) => void;
   onLog: (line: string) => void;
+  onProgress: (line: string) => void;
 }): Promise<RawResult> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -103,12 +105,13 @@ export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog
     signal.addEventListener("abort", abort, { once: true });
     worker.onmessage = ({ data }) => {
       if (data.log !== undefined) return onLog(data.log);
+      if (data.progress !== undefined) return onProgress(data.progress);
       if (data.step) {
         const { id, state, seconds } = data.step as { id: StepId; state: string; seconds?: number };
         const step = STEPS.find((entry) => entry.id === id);
         if (state === "done") done += step?.weight ?? 0;
         const label = step?.label ?? id;
-        return onStep(label, done / total, state === "done" ? seconds : undefined);
+        return onStep({ id, label }, done / total, state === "done" ? seconds : undefined);
       }
       finish();
       if (data.error !== undefined) reject(new Error(data.error));
