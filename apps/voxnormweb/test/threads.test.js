@@ -24,7 +24,7 @@ test("a budget that is not a positive whole number counts as 1", () => {
 
 test("the log line names each tool's share and the budget actually used", () => {
   assert.equal(describePlan(threadPlan({ threads: 16, isolated: true })),
-    "Threads: 16: SynthStrip 16, DenoiseImage slabs 16, shoreline 8, NODDI fit workers 16, greedy 8; N4, BET, PyHySCO, SyN-SDC and the DTI fit use 1");
+    "Threads: 16: SynthStrip 16, DenoiseImage slabs 16, shoreline 8, NODDI fit workers 16, greedy 8; N4, BET, PyHySCO and the DTI fit use 1");
   assert.match(describePlan(threadPlan({ threads: 0, isolated: true })), /^Threads: 1: /);
   assert.match(describePlan(threadPlan({ threads: 4, isolated: false })), /^Threads: 4 \(the page is not cross-origin isolated/);
 });

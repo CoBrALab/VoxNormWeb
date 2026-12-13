@@ -2,14 +2,15 @@
 // run one after another, so each tool may use the whole budget, within its own limits:
 //   SynthStrip   ONNX Runtime's WebAssembly threads
 //   shoreline    rayon threads, at most shoreline's MAX_THREADS (its gain flattens beyond 8)
-//   greedy       rayon threads, at most 8 as upstream's greedy app (1 runs the single-threaded build)
+//   greedy       rayon threads, at most 8 as upstream's greedy app (1 runs the single-threaded build);
+//                the T1-to-UKB registrations and SyN-SDC's
 //   denoise      DenoiseImage slabs at once (denoise-slabs.js), one single-threaded module each
 //   noddi        NODDI chunk workers: plain workers, so they need no cross-origin isolation
 // Every tool but the NODDI workers is WebAssembly linked with threads (shared memory), which needs
 // SharedArrayBuffer, so without cross-origin isolation they get 1. The DTI fit (niimath dtifit),
-// N4, BET, PyHySCO and SyN-SDC always run on 1 thread (N4: the pinned ITK-Wasm toolchain builds
-// ITK without threads; SyN-SDC: each greedy call is one single-threaded worker), and MindGrab's
-// CPU backend (SyN-SDC's EPI mask) sizes its own pool from the device.
+// N4, BET and PyHySCO always run on 1 thread (N4: the pinned ITK-Wasm toolchain builds ITK
+// without threads), as do SyN-SDC's N4 (of the mean b0) and field fit; MindGrab's CPU backend (SyN-SDC's EPI mask)
+// sizes its own pool from the device.
 import { MAX_THREADS as SHORELINE_MAX_THREADS } from "@neurodesk/shoreline";
 
 /** Upstream's greedy app's pool cap (packages/greedy loadGreedy); the threaded build's memory is capped at 2 GiB. */
@@ -45,5 +46,5 @@ export function describePlan(plan) {
     `greedy ${plan.greedy}`,
   ];
   const note = plan.isolated ? "" : " (the page is not cross-origin isolated, so threaded WebAssembly runs on 1 thread)";
-  return `Threads: ${plan.budget}${note}: ${parts.join(", ")}; N4, BET, PyHySCO, SyN-SDC and the DTI fit use 1`;
+  return `Threads: ${plan.budget}${note}: ${parts.join(", ")}; N4, BET, PyHySCO and the DTI fit use 1`;
 }
