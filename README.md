@@ -13,6 +13,7 @@ This repository develops **VoxNormWeb** ([`apps/voxnormweb`](apps/voxnormweb/REA
 | `tools/link-upstream.sh` | Development wiring: installs the submodule, applies the patch, symlinks the app and package into it, installs this workspace |
 | `tools/export-upstream.sh` | Makes an upstream-ready tree (see Upstreaming) |
 | `tools/build-pages.sh` | Builds `apps/voxnormweb/dist` for GitHub Pages (`/VoxNormWeb/`). Not exported upstream |
+| `tools/version-shell.mjs`, `tools/check-deploy.mjs` | Used by the Pages build and workflow: the shell files' versioned folder, and the check of the live site after each deploy. Not exported upstream |
 | `benchmark/` | Speed and storage of the app's path (nmzarr store + kernel) against the training archives scored by PCNtoolkit, on synthetic models ([results](benchmark/RESULTS.md)). Historical: it measured the 0.1 store and no longer runs. Not exported upstream |
 
 `scripts`, `site`, `test-utils` and `eslint.config.js` are symlinks into `vendor/webapps`, so the app's `../../…` paths resolve as they will upstream. The shared components package is a member of this workspace, so the app and package depend on it with `workspace:*`, and the app depends on the package the same way. `@playwright/test` is linked to the submodule's copy, so upstream's test helpers and the app's specs load a single Playwright.
@@ -63,7 +64,7 @@ The store's redistribution terms are still open. Once publication is cleared:
 
 ## GitHub Pages
 
-`.github/workflows/deploy-pages.yml` builds and deploys `apps/voxnormweb` to `https://cobralab.github.io/VoxNormWeb/` on pushes to `main` (and manual runs). Enable **Settings → Pages → Build and deployment → Source: GitHub Actions** once on the repository.
+`.github/workflows/deploy-pages.yml` builds and deploys `apps/voxnormweb` to `https://cobralab.github.io/VoxNormWeb/` on pushes to `main` (and manual runs). Its last job, `verify`, fetches every built file from the live site (as a browser does, with compression, and past the caches) and fails if one is missing, empty or different from the build. Enable **Settings → Pages → Build and deployment → Source: GitHub Actions** once on the repository.
 
 To build the same bundle locally:
 
@@ -71,7 +72,7 @@ To build the same bundle locally:
 bash tools/build-pages.sh
 ```
 
-`build-pages.sh` runs `WEBAPPS_BASE_PATH=/VoxNormWeb/ pnpm --filter voxnormweb build`, adds `.nojekyll`, disables Neurodesk's GA4 script for the self-hosted copy, and rewrites the shell's "More Apps" and source links. The upstream theme script already bundles `coi-serviceworker.js` into `dist/`, so cross-origin isolation works on GitHub Pages without custom server headers. Because the site is served over HTTPS, model stores work from a local folder, `http://127.0.0.1` (`serve-store.mjs`), or any HTTPS host that supports CORS and HTTP Range (including suffix ranges).
+`build-pages.sh` runs `WEBAPPS_BASE_PATH=/VoxNormWeb/ pnpm --filter voxnormweb build`, adds `.nojekyll`, disables Neurodesk's GA4 script for the self-hosted copy, and rewrites the shell's "More Apps" and source links. Last, `tools/version-shell.mjs` moves the shell's fixed-name files (`theme.js`, `app-theme.css`, `app-shell.js`, `shell-adapters/`, `fonts/`, `standalone.json`, `analytics.js`) into `shell-<hash>/`, named after their content, and points `index.html` at it. GitHub Pages lets browsers keep each file for 10 minutes on its own clock; with fixed names, a visit just after a deploy could mix two builds' shell files and crash (`resolveShellAdapter`). The upstream theme script already bundles `coi-serviceworker.js` into `dist/`, so cross-origin isolation works on GitHub Pages without custom server headers. Because the site is served over HTTPS, model stores work from a local folder, `http://127.0.0.1` (`serve-store.mjs`), or any HTTPS host that supports CORS and HTTP Range (including suffix ranges).
 
 ## Upstreaming
 

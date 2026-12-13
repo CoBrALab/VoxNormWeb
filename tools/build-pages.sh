@@ -39,4 +39,8 @@ export function initAnalytics() {
 }
 EOF
 
+# Give the shell's fixed-name files a folder named after their content, so that
+# browsers that cached the last deploy's copies never mix them with this one's.
+node "$root/tools/version-shell.mjs" "$dist"
+
 echo "Built GitHub Pages bundle at $dist (base $base)"
