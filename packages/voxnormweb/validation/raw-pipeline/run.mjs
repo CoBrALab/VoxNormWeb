@@ -16,7 +16,12 @@ if (!session || !output) {
   console.error("usage: run.mjs <bids session dir> <output dir> [reverse|syn|none]");
   process.exit(2);
 }
-const voxnorm = process.env.VOXNORM ?? fileURLToPath(new URL("../../../../../VoxNorm", import.meta.url));
+if (process.env.NM_PIPELINE && !process.env.VOXNORM) {
+  console.error("NM_PIPELINE was renamed to VOXNORM; update your environment.");
+  process.exit(2);
+}
+// || and not ??: an empty VOXNORM counts as unset, as ${VOXNORM:-...} does in score.sh.
+const voxnorm = process.env.VOXNORM || fileURLToPath(new URL("../../../../../VoxNorm", import.meta.url));
 const templatesDir = process.env.NM_UKB_TEMPLATES ?? join(voxnorm, "templates/UKB");
 
 const fail = (message) => {

@@ -26,11 +26,19 @@
 # SESSIONS.tsv: headerless or headed (id, timepoint, age, sex, ...), as the
 # cohort's demographics.tsv; only those four columns are read.
 set -euo pipefail
+if [[ -n ${NM_PIPELINE:-} && -z ${VOXNORM:-} ]]; then
+  echo "Error: NM_PIPELINE was renamed to VOXNORM; update your environment." >&2
+  exit 1
+fi
 
 sessions=${1:?sessions TSV}
 out=${2:?output folder}
 n_jobs=${3:-$(( $(nproc) > 3 ? $(nproc) - 2 : 1 ))}
 NM=${VOXNORM:-$(cd "$(dirname "$0")/../../../.." && pwd)/VoxNorm}
+[[ -f ${NM}/bin/nm_config.sh ]] || {
+  echo "Error: no VoxNorm checkout at ${NM} (set VOXNORM; nm_pipeline was renamed to VoxNorm)" >&2
+  exit 1
+}
 STORE=${NM_STORE:-/scratch/parent41/voxel_nm/Analyses/norm_models_BLR_synthseg/results/models_v03.zarr}
 NM_RESULTS=${NM_RESULTS:-${NM}/data/results/adni}
 MARKERS=(FA MD ICVF ISOVF OD)

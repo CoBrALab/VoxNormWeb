@@ -194,7 +194,7 @@ def score(model, cases):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--store", type=Path, required=True)
-    ap.add_argument("--voxnorm", default=None)
+    nm03.add_voxnorm_option(ap)
     ap.add_argument("--out", type=Path, default=HERE.parent / "test/fixtures")
     ap.add_argument("--per-marker", type=int, default=40)
     ap.add_argument("--seed", type=int, default=20261208)

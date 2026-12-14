@@ -12,6 +12,7 @@ else ../VoxNorm next to this repository. Run with its step-4
 environment (env/.venv).
 """
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -40,14 +41,37 @@ PREDICT_ARRAYS = [
 ]
 
 
+class _Renamed(argparse.Action):
+    """A removed option: stop and name its replacement."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.error(f"{option_string} was renamed to --voxnorm")
+
+
+def add_voxnorm_option(ap):
+    """Add --voxnorm, and stop with a clear message on the old --nm-pipeline."""
+    ap.add_argument("--voxnorm", default=None)
+    ap.add_argument("--nm-pipeline", action=_Renamed, help=argparse.SUPPRESS)
+
+
 def use_voxnorm(path=None):
     """Put VoxNorm's src/ and src/normative/ on sys.path; return the checkout."""
+    if os.environ.get("NM_PIPELINE") and not os.environ.get("VOXNORM"):
+        raise SystemExit(
+            "Error: NM_PIPELINE was renamed to VOXNORM; update your environment."
+        )
     root = Path(
         path or os.environ.get("VOXNORM") or REPO.parent / "VoxNorm"
     ).resolve()
     if not (root / "src/normative/n01_blr.py").is_file():
+        hint = ""
+        if (REPO.parent / "nm_pipeline").is_dir():
+            hint = (
+                f"; nm_pipeline was renamed to VoxNorm: set VOXNORM="
+                f"{REPO.parent / 'nm_pipeline'} or rename the checkout"
+            )
         raise SystemExit(
-            f"Error: no VoxNorm checkout at {root} (give --voxnorm)"
+            f"Error: no VoxNorm checkout at {root} (give --voxnorm){hint}"
         )
     for sub in ("src", "src/normative"):
         if str(root / sub) not in sys.path:

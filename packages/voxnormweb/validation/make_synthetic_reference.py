@@ -287,7 +287,7 @@ def score_cases(model, rebuilt, cases, cov_list):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--voxnorm", default=None)
+    nm03.add_voxnorm_option(ap)
     ap.add_argument("--voxels", type=int, default=12)
     ap.add_argument("--subjects", type=int, default=400)
     ap.add_argument("--seed", type=int, default=20261208)
