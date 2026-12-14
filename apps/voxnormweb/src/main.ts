@@ -50,7 +50,7 @@ import {
 } from "@neurodesk/voxnormweb";
 import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RANGE, clampedText, defaultThreads, outsideCsf, outsideOnView, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "./config.ts";
 import { cachingFetch, clearModelCache, pruneOldCaches } from "./model-store/persistent-cache.ts";
-import { CLAMPED_COLOR, createZViewer } from "./viewer.ts";
+import { createZViewer } from "./viewer.ts";
 import { acquisitionFromSidecar, addRawFiles, defaultCorrection, missingForRun, sortRawFiles, type Correction, type RawFiles } from "./raw/inputs.ts";
 import { loadTemplates, runNativeWorker, runRawWorker, type NativeInputs } from "./raw/pipeline.ts";
 import examples from "../examples.json";
@@ -79,17 +79,16 @@ const csfControl = document.createElement("label");
 csfControl.className = "nd-check nd-opacity-control";
 csfControl.title = `Hide CSF: hide voxels where the subject's CSF probability is above ${CSF_HIDE_THRESHOLD} (ventricles and the CSF around the brain), for every marker. Display only: the downloaded z-maps keep every scored voxel.`;
 csfControl.innerHTML = `<input id="hideCsf" type="checkbox" checked aria-label="Hide CSF" /> Hide CSF`;
-// Where the kernel clamped the subject's CSF or WM probability into the voxel's training range (issue #39).
+// Hide the z where the kernel clamped the subject's CSF or WM probability into the voxel's training range (issue #39).
 const clampedControl = document.createElement("label");
 clampedControl.className = "nd-check nd-opacity-control";
-clampedControl.title = "Clamped: mark in one colour the voxels where the subject's CSF or WM probability was outside that voxel's training range, and was clamped into it before scoring. Each marker has its own models, so the mask differs from marker to marker. Display only: the out-of-range mask is the download.";
-clampedControl.innerHTML = `<input id="showClamped" type="checkbox" aria-label="Show where CSF or WM was clamped" /> Clamped`;
+clampedControl.title = "Hide clamped: hide voxels where the subject's CSF or WM probability was outside that voxel's training range and was clamped into it before scoring (age is not counted). Each marker has its own models, so the voxels hidden differ from marker to marker. Display only: the downloaded z-maps keep every scored voxel.";
+clampedControl.innerHTML = `<input id="hideClamped" type="checkbox" aria-label="Hide clamped" /> Hide clamped`;
 // Where the colour saturates (one value for ±z, so CET-D1 stays centred on 0).
 const limitControl = document.createElement("label");
 limitControl.className = "nd-opacity-control";
 limitControl.title = `Colour limit: z-scores of ±|z| and beyond take the colormap's end colours (${Z_LIMIT_RANGE.min}–${Z_LIMIT_RANGE.max}; default ${Z_DISPLAY_LIMIT}). Display only: the downloaded z-maps keep their values.`;
 limitControl.innerHTML = `±|z| <input id="zLimit" class="nd-window-input" type="number" min="${Z_LIMIT_RANGE.min}" max="${Z_LIMIT_RANGE.max}" step="0.5" value="${Z_DISPLAY_LIMIT}" aria-label="Colour limit, |z|" />`;
-($("clampedLegend").firstElementChild as HTMLElement).style.background = `rgb(${CLAMPED_COLOR.join(", ")})`;
 const toolbar = createViewerToolbar({
   window: false, overlay: true, colormap: false, download: false, screenshot: false,
   actions: [fromZControl, csfControl, clampedControl],
@@ -102,7 +101,7 @@ const toolbar = createViewerToolbar({
 });
 $("viewer").prepend(toolbar);
 // The toolbar scopes its controls' ids; name them for the rest of the app (as SynthSeg does).
-// Order: ±|z|, then the Overlay slider, then From |z|, Hide CSF and Clamped (actions follow the slider).
+// Order: ±|z|, then the Overlay slider, then From |z|, Hide CSF and Hide clamped (actions follow the slider).
 toolbar.control("overlayOpacityControl")!.before(limitControl);
 toolbar.control("overlayOpacity")!.id = "overlayOpacity";
 toolbar.control("overlayOpacityValue")!.id = "overlayOpacityValue";
@@ -138,7 +137,7 @@ interface ZmapOutput {
   [key: string]: unknown;
   description: string;
   file: File;
-  /** Display copies saturated at a colour limit, with or without the CSF voxels and the Clamped mask, made on first view so. */
+  /** Display copies saturated at a colour limit, with or without the CSF and clamped voxels, made on first view so. */
   views: (choice: DisplayChoice) => DisplayCopies;
   /** The map's header: the grid the z-map is on. */
   header: SubjectMap["header"];
@@ -176,56 +175,47 @@ interface DisplayCopies {
   overlay: File;
   magnitude: File;
   scored: File;
-  /** With Clamped on, the mask: 1 where shown and CSF or WM was clamped, 0 elsewhere. */
-  clamped?: File;
 }
 
-/** What a set of display copies shows: the colour limit, and the Hide CSF and Clamped boxes. */
+/** What a set of display copies shows: the colour limit, and the Hide CSF and Hide clamped boxes. */
 interface DisplayChoice {
   limit: number;
   hideCsf: boolean;
-  clamped: boolean;
+  hideClamped: boolean;
 }
 
 /**
  * Display copies of one z-map, saturated at the limit asked for, with or without the voxels where
  * the subject's CSF probability (`csf`, in the order of `z`; null: none to hide by) is above
- * CSF_HIDE_THRESHOLD; the last one is kept. With `clamped`, the copies also hold the Clamped mask
- * (from `outside`, the kernel's clamped bits in the order of `z`, where shown), and the z-map
- * copies leave its voxels out: NiiVue adds up the colours of overlapping overlays, so the mask's
- * colour stays flat only where it is the one layer drawn. Display only: the z-map's file keeps
- * every scored voxel.
+ * CSF_HIDE_THRESHOLD, and with or without the voxels where the kernel clamped CSF or WM (`outside`,
+ * its clamped bits in the order of `z`); the last one is kept. Display only: the z-map's file
+ * keeps every scored voxel.
  */
 function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, map: SubjectMap, name: string, csf: ArrayLike<number> | null, outside: ArrayLike<number>): (choice: DisplayChoice) => DisplayCopies {
   const magnitude = z.map(Math.abs);
   const tissue = csf ? outsideCsf(valid, csf) : valid;
+  const clamped = tissueClamped(valid, outside);
   const ones = new Float64Array(z.length).fill(1);
   let last: { choice: DisplayChoice; copies: DisplayCopies } | null = null;
   const file = (bytes: Uint8Array, suffix: string) => new File([bytes as Uint8Array<ArrayBuffer>], name.replace(/\.nii\.gz$/, `${suffix}.nii`));
-  // Per Hide CSF and Clamped: the voxels the z-map is drawn at, and the files that do not depend on
-  // the limit: the scored mask (1 where drawn; saturating 1 at a limit of 1 keeps it 1) and the Clamped mask.
-  const masks = new Map<string, { drawn: Uint8Array; scored: File; clamped?: File }>();
+  // Per Hide CSF and Hide clamped: the voxels shown, and their scored mask (1 where shown; saturating 1
+  // at a limit of 1 keeps it 1), the same at every limit.
+  const masks = new Map<string, { shown: Uint8Array; scored: File }>();
   return (choice) => {
-    const { limit, hideCsf, clamped } = choice;
-    if (last?.choice.limit !== limit || last.choice.hideCsf !== hideCsf || last.choice.clamped !== clamped) {
-      const key = `${hideCsf}/${clamped}`;
+    const { limit, hideCsf, hideClamped } = choice;
+    if (last?.choice.limit !== limit || last.choice.hideCsf !== hideCsf || last.choice.hideClamped !== hideClamped) {
+      const key = `${hideCsf}/${hideClamped}`;
       if (!masks.has(key)) {
-        const shown = hideCsf ? tissue : valid;
-        const marked = clamped ? tissueClamped(shown, outside) : null;
-        const drawn = marked ? Uint8Array.from(shown, (s, v) => (s && !marked[v] ? 1 : 0)) : shown;
-        masks.set(key, {
-          drawn,
-          scored: file(displayNifti(ones, drawn, mapping, map, 1, 0), "_scored"),
-          clamped: marked ? file(displayNifti(ones, marked, mapping, map, 1, 0), "_clamped") : undefined,
-        });
+        const base = hideCsf ? tissue : valid;
+        const shown = hideClamped ? Uint8Array.from(base, (s, v) => (s && !clamped[v] ? 1 : 0)) : base;
+        masks.set(key, { shown, scored: file(displayNifti(ones, shown, mapping, map, 1, 0), "_scored") });
       }
-      const { drawn, scored, clamped: mask } = masks.get(key)!;
+      const { shown, scored } = masks.get(key)!;
       last = { choice: { ...choice }, copies: {
-        zmap: file(displayNifti(z, drawn, mapping, map, limit), ""),
-        overlay: file(displayNifti(z, drawn, mapping, map, limit, 0), "_overlay"),
-        magnitude: file(displayNifti(magnitude, drawn, mapping, map, limit, 0), "_abs"),
+        zmap: file(displayNifti(z, shown, mapping, map, limit), ""),
+        overlay: file(displayNifti(z, shown, mapping, map, limit, 0), "_overlay"),
+        magnitude: file(displayNifti(magnitude, shown, mapping, map, limit, 0), "_abs"),
         scored,
-        clamped: mask,
       } };
     }
     return last.copies;
@@ -249,8 +239,8 @@ function csfHiddenAt(valid: Uint8Array, csf: ArrayLike<number>, mapping: Int32Ar
 
 /** Whether the viewer hides the CSF voxels (the toolbar's Hide CSF box). */
 const hideCsf = () => ($("hideCsf") as HTMLInputElement).checked;
-/** Whether the viewer marks where CSF or WM was clamped (the toolbar's Clamped box). */
-const showClamped = () => ($("showClamped") as HTMLInputElement).checked;
+/** Whether the viewer hides the voxels where CSF or WM was clamped (the toolbar's Hide clamped box). */
+const hideClamped = () => ($("hideClamped") as HTMLInputElement).checked;
 
 /** Show a message in the status bar and write it to the log (an error in red). */
 function status(message: string, error = false) {
@@ -321,25 +311,25 @@ async function showOutput(marker: string, logged = true) {
     status(mismatch, true);
   }
   shownMarker = marker;
-  await viewer.show({ ...output.views({ limit: zLimit, hideCsf: hideCsf(), clamped: showClamped() }), background: background?.file, limit: zLimit }, (mm) => {
+  await viewer.show({ ...output.views({ limit: zLimit, hideCsf: hideCsf(), hideClamped: hideClamped() }), background: background?.file, limit: zLimit }, (mm) => {
     const voxel = output.locate(mm);
     if (!voxel) return "";
     const value = output.values[voxel.index];
     const where = `${voxel.centre.map((v) => Number(v.toFixed(1))).join(", ")} mm`;
     // The readout keeps a hidden voxel's z (a decision on #33), and says it is hidden.
     const hidden = hideCsf() && output.hiddenAt?.(mm) ? " · hidden (CSF)" : "";
-    // Which tissue covariates were clamped at the voxel, whether or not the mask is shown (#39).
+    // Which tissue covariates were clamped at the voxel (#39), and whether Hide clamped hides it.
     const clampedHere = clampedText(output.outside[voxel.index]);
-    return `${where} · ${Number.isFinite(value) ? `${marker} z = ${value.toFixed(3)}${clampedHere && ` · ${clampedHere}`}${hidden}` : `${marker} not scored`}`;
+    const clamped = clampedHere && ` · ${clampedHere}${hideClamped() ? " (hidden)" : ""}`;
+    return `${where} · ${Number.isFinite(value) ? `${marker} z = ${value.toFixed(3)}${clamped}${hidden}` : `${marker} not scored`}`;
   });
-  $("clampedLegend").hidden = !showClamped();
   $("emptyState").hidden = true;
   if (!mismatch) (logged ? status : showStatus)(showingText(marker));
 }
 
 function showingText(marker: string): string {
   const csf = hideCsf() && outputs[marker]?.hiddenAt ? ` · hidden where CSF probability > ${CSF_HIDE_THRESHOLD}` : "";
-  const clamped = showClamped() ? " · yellow where CSF or WM was clamped" : "";
+  const clamped = hideClamped() ? " · hidden where CSF or WM was clamped" : "";
   if (!background) return `Showing ${marker} z-map · colour saturates at |z| = ${zLimit}${csf}${clamped}`;
   const { fromZ, opacity } = overlayStyle();
   return `Showing ${marker} z-map over ${background.name} · ${fromZ
@@ -1105,7 +1095,7 @@ bindFileDrop($("backgroundDrop"), (files) => {
   void files.then((f) => (f.length ? loadBackground(f) : undefined)).catch((error) => status((error as Error).message, true));
 }, undefined, () => Boolean(running));
 $("opacityFromZ").addEventListener("change", applyOverlayStyle);
-for (const id of ["hideCsf", "showClamped"]) $(id).addEventListener("change", () => {
+for (const id of ["hideCsf", "hideClamped"]) $(id).addEventListener("change", () => {
   if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker, false).catch((error) => status(`Viewer: ${(error as Error).message}`, true));
 });
 $("zLimit").addEventListener("change", () => {

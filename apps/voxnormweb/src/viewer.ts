@@ -12,9 +12,6 @@ import { Z_DISPLAY_LIMIT } from "./config.ts";
 import cetD1 from "./colormaps/cet-d1.json";
 
 export const ZMAP_COLORMAP = "cet-d1";
-/** The Clamped mask's one flat colour (issue #39): yellow, apart from CET-D1's blue–white–red and the grey background. */
-export const CLAMPED_COLOR: readonly [number, number, number] = [255, 214, 0];
-const CLAMPED_COLORMAP = "voxnorm-clamped";
 
 export interface ZLayers {
   /** Display copy with unscored voxels below the range (displayNifti's default), for the z-map alone. */
@@ -27,11 +24,6 @@ export interface ZLayers {
   scored?: File;
   /** A structural image in the same world space, at any resolution. */
   background?: File;
-  /**
-   * 1 where the Clamped mask is drawn, in CLAMPED_COLOR; 0 elsewhere (not drawn). NiiVue adds up
-   * the colours of overlapping overlays, so the z-map copies must leave these voxels out.
-   */
-  clamped?: File;
   /** |z| where the colour saturates (and, from |z|, opacity is full); the copies must be saturated at it. Default Z_DISPLAY_LIMIT. */
   limit?: number;
 }
@@ -46,8 +38,7 @@ export interface ZViewer {
   attach(): Promise<void>;
   /**
    * Show a z-map alone (`zmap`), over a background (`background` and
-   * `overlay`), the background alone, or (no layers) nothing; `clamped`, given, is drawn where the
-   * z-map copies leave its voxels out. `readout` describes the crosshair's
+   * `overlay`), the background alone, or (no layers) nothing. `readout` describes the crosshair's
    * world position (mm) from the true values (the display copies are
    * saturated); its text is the location line.
    */
@@ -92,10 +83,6 @@ export function createZViewer(canvasId: string, onLocation: (text: string) => vo
       // still draws in CET-D1's first blue. NiiVue's isTransparentBelowCalMin
       // alone leaves them blue.
       nv.addColormap(ZMAP_COLORMAP, { ...cetD1, A: cetD1.A.map((a, i) => (i === 0 ? 0 : a)) });
-      // One colour, entry 0 transparent: the mask drawn with calMin 0.5 shows where it is ≥ 0.5
-      // once NiiVue interpolates it, so its edge sits halfway between voxels.
-      const [r, g, b] = CLAMPED_COLOR;
-      nv.addColormap(CLAMPED_COLORMAP, { R: [0, r, r], G: [0, g, g], B: [0, b, b], A: [0, 255, 255], I: [0, 1, 255] });
       nv.multiplanarType = MULTIPLANAR_TYPE.GRID;
       nv.sliceType = SLICE_TYPE.MULTIPLANAR;
       nv.showRender = SHOW_RENDER.NEVER;
@@ -107,11 +94,9 @@ export function createZViewer(canvasId: string, onLocation: (text: string) => vo
       });
       attached = true;
     },
-    async show({ zmap, overlay, magnitude, scored, background, clamped, limit = Z_DISPLAY_LIMIT }, describe) {
+    async show({ zmap, overlay, magnitude, scored, background, limit = Z_DISPLAY_LIMIT }, describe) {
       readout = describe;
       layered = false;
-      // Opaque where drawn; the readout still gives the z there.
-      const mask = clamped ? [{ url: clamped, name: clamped.name, colormap: CLAMPED_COLORMAP, calMin: 0.5, calMax: 1, isTransparentBelowCalMin: true, opacity: 1, isColorbarVisible: false }] : [];
       if (background) {
         // The background is the base layer: it sets the grid, and NiiVue
         // resamples the z-map onto it through the affines.
@@ -130,7 +115,7 @@ export function createZViewer(canvasId: string, onLocation: (text: string) => vo
           calMin: -limit - (2 * limit) / 255,
           calMax: limit,
           opacity: 1,
-        }, hidden(magnitude, limit), hidden(scored, 1), ...mask]);
+        }, hidden(magnitude, limit), hidden(scored, 1)]);
         layered = true;
         await applyStyle();
         return;
@@ -147,7 +132,7 @@ export function createZViewer(canvasId: string, onLocation: (text: string) => vo
         calMax: limit,
         isTransparentBelowCalMin: true,
         opacity: 1,
-      }, ...mask]);
+      }]);
     },
     setView(view) {
       nv.sliceType = { multiplanar: SLICE_TYPE.MULTIPLANAR, axial: SLICE_TYPE.AXIAL, coronal: SLICE_TYPE.CORONAL, sagittal: SLICE_TYPE.SAGITTAL }[view];

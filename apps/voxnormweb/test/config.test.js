@@ -48,7 +48,7 @@ test("the viewer hides scored voxels whose CSF probability is above the threshol
   assert.deepEqual([...outsideCsf(valid, csf)], [1, 1, 0, 0, 0, 1]);
 });
 
-test("the Clamped mask marks shown voxels where CSF or WM was clamped, not age alone", () => {
+test("Hide clamped hides shown voxels where CSF or WM was clamped, not age alone", () => {
   // Kernel bits: 1 age, 2 CSF, 4 WM.
   assert.equal(TISSUE_CLAMP_BITS, 6);
   const shown = Uint8Array.from([1, 1, 1, 1, 1, 0, 1]);

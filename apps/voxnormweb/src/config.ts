@@ -41,11 +41,11 @@ export function outsideCsf(valid: ArrayLike<number>, csf: ArrayLike<number>): Ui
   return Uint8Array.from({ length: valid.length }, (_, v) => (valid[v] && !(csf[v] > CSF_HIDE_THRESHOLD) ? 1 : 0));
 }
 
-/** The kernel's `outside` bits of the tissue covariates (CSF or WM): what the viewer's Clamped mask shows (issue #39). Age is left out. */
+/** The kernel's `outside` bits of the tissue covariates (CSF or WM): what the viewer's Hide clamped box hides (issue #39). Age is left out. */
 export const TISSUE_CLAMP_BITS = covariateBit("probCSF") | covariateBit("probWM");
 
 /**
- * The viewer's Clamped mask: 1 where a voxel is `shown` and the kernel clamped its CSF or WM
+ * The voxels the viewer's Hide clamped box hides: 1 where a voxel is `shown` and the kernel clamped its CSF or WM
  * probability (`outside`, covariateBit bits, in the same voxel order), else 0. Display only.
  */
 export function tissueClamped(shown: ArrayLike<number>, outside: ArrayLike<number>): Uint8Array {
@@ -60,7 +60,7 @@ export function clampedText(bits: number): string {
 
 /**
  * The clamped bits on a raw run's 2 mm view grid (`header`: nx, ny and its raw affine), for the
- * Clamped mask: at each scored (`valid`) voxel's centre, the bits `at` gives for that world
+ * Hide clamped box: at each scored (`valid`) voxel's centre, the bits `at` gives for that world
  * position (mm), those of the UKB voxel there as the readout reads them; 0 elsewhere.
  */
 export function outsideOnView(header: { nx: number; ny: number; affine: ArrayLike<ArrayLike<number>> }, valid: ArrayLike<number>, at: (mm: number[]) => number): Uint8Array {

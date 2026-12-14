@@ -275,10 +275,11 @@ for (const layout of ["ras", "minc", "las"]) {
         expect(Number(text.match(/z = (-?[\d.]+)/)[1]), `${layout} at ${centre}`).toBeCloseTo(z[v], 3);
         // Hide CSF is on: a hidden voxel keeps its z, and the readout says it is hidden.
         expect(text.includes("hidden (CSF)"), `${layout} at ${centre}, CSF ${tissue.probCSF.p[v]}`).toBe(tissue.probCSF.p[v] > 0.5);
-        // The tissue covariates clamped at the voxel (kernel bits 2 CSF, 4 WM), whether or not the mask is shown.
+        // The tissue covariates clamped at the voxel (kernel bits 2 CSF, 4 WM); Hide clamped is off.
         const named = ["CSF", "WM"].filter((_, k) => outside[v] & (2 << k)).join(" and ");
         if (named) expect(text, `${layout} at ${centre}`).toContain(`${named} clamped`);
         else expect(text, `${layout} at ${centre}`).not.toContain("clamped");
+        expect(text.includes("(hidden)"), "Hide clamped is off").toBe(false);
         scored++;
       }
     }
@@ -481,47 +482,37 @@ test("Hide CSF hides the voxels where the subject is mostly CSF, for display onl
   expect(data.every((value, i) => value === expected[i])).toBe(true);
 });
 
-test("Clamped marks in yellow where CSF or WM was clamped, for display only", async ({ page }) => {
+test("Hide clamped hides the voxels where CSF or WM was clamped, for display only", async ({ page }) => {
   await prepare(page);
   await runToEnd(page);
-  const box = page.locator("#showClamped");
+  const box = page.locator("#hideClamped");
   const canvas = page.locator("#gl1");
-  // Yellow hues: the mask's colour, alone or blended at its edges (NiiVue interpolates the 2 mm
-  // layers, and this store's clamped voxels are scattered). Neither CET-D1 nor its blends have any.
-  const yellowPixels = ({ width, height, rgba }) => {
-    let n = 0;
-    for (let i = 0; i < width * height * 4; i += 4) if (rgba[i] > 150 && rgba[i + 1] > 110 && rgba[i + 2] < 0.6 * rgba[i + 1]) n++;
-    return n;
-  };
   await expect(box).not.toBeChecked();
-  await expect(page.locator("#clampedLegend")).toBeHidden();
   await page.waitForTimeout(300);
-  expect(yellowPixels(await canvasPixels(canvas)), "no mask by default").toBe(0);
-
+  const shown = await canvas.screenshot();
+  const showingLines = async () => ((await page.locator("#technicalLog").textContent()).match(/Showing FA z-map/g) ?? []).length;
+  const logged = await showingLines();
   await box.check();
-  await expect(page.locator("#statusText")).toContainText("yellow where CSF or WM was clamped");
-  await expect(page.locator("#clampedLegend")).toBeVisible();
-  await expect(page.locator("#clampedLegend")).toHaveText("CSF or WM clamped");
+  await expect(page.locator("#statusText")).toContainText("hidden where CSF or WM was clamped");
   await page.waitForTimeout(300);
-  const marked = yellowPixels(await canvasPixels(canvas));
-  expect(marked, "the mask is drawn").toBeGreaterThan(500);
-  // Showing the CSF voxels too can only add to the mask (it is drawn where the z-map is).
-  await page.locator("#hideCsf").uncheck();
-  await expect(page.locator("#statusText")).not.toContainText("hidden where CSF");
-  await page.waitForTimeout(300);
-  expect(yellowPixels(await canvasPixels(canvas))).toBeGreaterThanOrEqual(marked);
-
-  // Another marker (each z-map row is followed by its mask's) keeps the box on; the downloads are
-  // unchanged (z-maps and out-of-range masks only).
+  expect(Buffer.compare(await canvas.screenshot(), shown), "hiding the clamped voxels changes the view").not.toBe(0);
+  // Another marker keeps the box on. Redisplays from the box change the status bar only: the one
+  // new FA line in the log is from viewing FA again.
   await page.locator("#resultList").getByRole("button", { name: "View", exact: true }).nth(2).click();
-  await expect(page.locator("#statusText")).toContainText(/Showing (MD|OD) z-map.*yellow where CSF or WM was clamped/);
-  await expect(downloadButtons(page)).toHaveCount(2 * markers.length);
-
+  await expect(page.locator("#statusText")).toContainText(/Showing (MD|OD) z-map.*hidden where CSF or WM was clamped/);
+  await page.locator("#resultList").getByRole("button", { name: "View", exact: true }).nth(0).click();
+  await expect(page.locator("#statusText")).toContainText(/Showing FA z-map/);
   await box.uncheck();
   await expect(page.locator("#statusText")).not.toContainText("clamped");
-  await expect(page.locator("#clampedLegend")).toBeHidden();
-  await page.waitForTimeout(300);
-  expect(yellowPixels(await canvasPixels(canvas))).toBe(0);
+  expect(await showingLines()).toBe(logged + 1);
+  // The download keeps every scored voxel, clamped ones included, whatever the box says.
+  await box.check();
+  const pending = page.waitForEvent("download");
+  await downloadButtons(page).first().click();
+  const download = await pending;
+  const { data } = await readZmap(download);
+  const expected = await expectedVolume(download.suggestedFilename().replace("_zscore.nii.gz", ""));
+  expect(data.every((value, i) => value === expected[i])).toBe(true);
 });
 
 test("a background outside the maps' field of view is refused", async ({ page }, testInfo) => {
