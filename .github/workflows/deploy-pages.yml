@@ -55,6 +55,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/voxnormweb/dist
+      # What the verify job expects the live site to serve.
+      - name: List the built files
+        run: node tools/check-deploy.mjs manifest apps/voxnormweb/dist deploy-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy-manifest
+          path: deploy-manifest.json
 
   deploy:
     needs: build
@@ -62,7 +69,27 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # Fetch every built file from the live site and fail if one is missing, empty or different, so a
+  # bad deploy shows up here rather than as a broken page.
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: deploy-manifest
+      - name: Check the live site
+        run: node tools/check-deploy.mjs check deploy-manifest.json "${{ needs.deploy.outputs.page_url }}"

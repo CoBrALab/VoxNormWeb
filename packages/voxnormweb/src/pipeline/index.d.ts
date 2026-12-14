@@ -8,6 +8,8 @@ export type { NativeOutputs } from "./native.js";
 export type StepId = "t1-mask" | "t1-n4" | "t1-denoise" | "t1-segment" | "dwi-field" | "dwi-correct" | "dwi-fit" | "register-fa" | "register-ukb" | "resample";
 /** The steps in order, with weights (about a tenth of each step's seconds in the browser) for one overall progress fraction. */
 export const STEPS: ReadonlyArray<{ id: StepId; label: string; weight: number }>;
+/** A shoreline log line without the elapsed times it starts with ("[    2.7 s] done" → "done"). */
+export function withoutElapsed(line: string): string;
 export type Correction = "reverse" | "syn" | "none";
 /** The susceptibility corrections: from a reverse-PE b0 (PyHySCO), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];

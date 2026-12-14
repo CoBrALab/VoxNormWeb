@@ -101,8 +101,10 @@ test("z-maps and out-of-range masks match the float64 kernel on a generated stor
   await expect(page.locator("#statusText")).not.toHaveClass(/error/);
   await expect(page.locator("#siteWarning")).toContainText("Site effects are not removed");
   const log = await page.locator("#technicalLog").textContent();
-  expect(log).toMatch(/FA: \d+ voxels scored at Sex=0, Scanner=cheadle, Sequence=UKB/);
+  expect(log).toMatch(/FA: [\d,]+ voxels scored at Sex=0, Scanner=cheadle, Sequence=UKB/);
   expect(log).toMatch(/probability outside the training range/);
+  // Each clamped covariate once for the run, not once per marker (issue #32).
+  for (const tissue of ["CSF", "WM"]) expect(log.split(`${tissue} probability outside the training range`).length).toBeLessThanOrEqual(2);
 
   const rows = downloadButtons(page);
   await expect(rows).toHaveCount(2 * markers.length);
@@ -271,6 +273,8 @@ for (const layout of ["ras", "minc", "las"]) {
         expect(text, `${layout} at ${centre}`).toContain("FA not scored");
       } else {
         expect(Number(text.match(/z = (-?[\d.]+)/)[1]), `${layout} at ${centre}`).toBeCloseTo(z[v], 3);
+        // Hide CSF is on: a hidden voxel keeps its z, and the readout says it is hidden.
+        expect(text.includes("hidden (CSF)"), `${layout} at ${centre}, CSF ${tissue.probCSF.p[v]}`).toBe(tissue.probCSF.p[v] > 0.5);
         scored++;
       }
     }
@@ -444,6 +448,33 @@ test("the ±|z| box sets where the colour saturates, for display only", async ({
   const expected = await expectedVolume(download.suggestedFilename().replace("_zscore.nii.gz", ""));
   expect(data.every((value, i) => value === expected[i])).toBe(true);
   expect(expected.some((value) => Math.abs(value) > 1), "the map has |z| beyond the display limit").toBe(true);
+});
+
+test("Hide CSF hides the voxels where the subject is mostly CSF, for display only", async ({ page }) => {
+  await prepare(page);
+  await runToEnd(page);
+  const box = page.locator("#hideCsf");
+  const canvas = page.locator("#gl1");
+  await expect(box).toBeChecked();
+  const hidden = await canvas.screenshot();
+  const showingLines = async () => ((await page.locator("#technicalLog").textContent()).match(/Showing FA z-map/g) ?? []).length;
+  const logged = await showingLines();
+  await box.uncheck();
+  await expect(page.locator("#statusText")).toContainText("Showing FA z-map");
+  await expect(page.locator("#statusText")).not.toContainText("hidden where CSF");
+  await page.waitForTimeout(300);
+  expect(Buffer.compare(await canvas.screenshot(), hidden), "showing the CSF voxels changes the view").not.toBe(0);
+  await box.check();
+  await expect(page.locator("#statusText")).toContainText("hidden where CSF probability > 0.5");
+  // A redisplay from the box changes the status bar only, not the log.
+  expect(await showingLines()).toBe(logged);
+  // The download keeps every scored voxel, CSF included, whatever the box says.
+  const pending = page.waitForEvent("download");
+  await downloadButtons(page).first().click();
+  const download = await pending;
+  const { data } = await readZmap(download);
+  const expected = await expectedVolume(download.suggestedFilename().replace("_zscore.nii.gz", ""));
+  expect(data.every((value, i) => value === expected[i])).toBe(true);
 });
 
 test("a background outside the maps' field of view is refused", async ({ page }, testInfo) => {

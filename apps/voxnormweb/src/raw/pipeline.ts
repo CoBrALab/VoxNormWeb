@@ -75,15 +75,17 @@ function testSettings() {
 
 /**
  * Runs the raw pipeline in its worker on at most `threads` CPU threads (see threads.js). onStep
- * gets each step's label as it starts and the overall fraction done.
+ * gets each step as it starts and ends (with its seconds) and the overall fraction done; onLog a
+ * line for the technical log; onProgress a tool's progress line, for the status bar only.
  */
-export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog }: {
+export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog, onProgress }: {
   inputs: RawInputs;
   templates: Templates;
   threads: number;
   signal: AbortSignal;
-  onStep: (label: string, fraction: number, seconds?: number) => void;
+  onStep: (step: { id: StepId; label: string }, fraction: number, seconds?: number) => void;
   onLog: (line: string) => void;
+  onProgress: (line: string) => void;
 }): Promise<RawResult> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -101,12 +103,13 @@ export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog
     signal.addEventListener("abort", abort, { once: true });
     worker.onmessage = ({ data }) => {
       if (data.log !== undefined) return onLog(data.log);
+      if (data.progress !== undefined) return onProgress(data.progress);
       if (data.step) {
         const { id, state, seconds } = data.step as { id: StepId; state: string; seconds?: number };
         const step = STEPS.find((entry) => entry.id === id);
         if (state === "done") done += step?.weight ?? 0;
         const label = step?.label ?? id;
-        return onStep(label, done / total, state === "done" ? seconds : undefined);
+        return onStep({ id, label }, done / total, state === "done" ? seconds : undefined);
       }
       finish();
       if (data.error !== undefined) reject(new Error(data.error));
@@ -136,16 +139,22 @@ export interface NativeResult {
     ukbVoxel: Uint8Array;
     /** Marker → z-map on a 2 mm grid of the view's extent. */
     zmaps: Record<string, Uint8Array>;
+    /** The subject's CSF probability on the z-maps' view grid, which the viewer can hide them by. */
+    csf?: Uint8Array;
+    /** Why there is no `csf`, if one was given and could not be read or resliced. */
+    csfError?: string;
   };
   /** Marker → z-map at 2 mm on the T1's orientation and extent (.nii.gz, z-score intent). */
   native: { zmaps: Record<string, Uint8Array> };
 }
 
 /** Takes the scored z-maps (marker → NIfTI bytes on the UKB 2 mm grid) back to the T1 in a worker. */
-export function runNativeWorker({ native, ukb, zmaps, threads, signal }: {
+export function runNativeWorker({ native, ukb, zmaps, csf, threads, signal }: {
   native: NativeInputs;
   ukb: Uint8Array;
   zmaps: Record<string, Uint8Array>;
+  /** The subject's CSF probability on the UKB grid (NIfTI bytes), if there is one: display only. */
+  csf?: Uint8Array;
   threads: number;
   signal: AbortSignal;
 }): Promise<NativeResult> {
@@ -170,6 +179,6 @@ export function runNativeWorker({ native, ukb, zmaps, threads, signal }: {
       finish();
       reject(new Error(event.message || "The native-view worker failed."));
     };
-    worker.postMessage({ greedyThreads: urls().greedyThreads, threads, native, ukb, zmaps });
+    worker.postMessage({ greedyThreads: urls().greedyThreads, threads, native, ukb, zmaps, csf });
   });
 }
