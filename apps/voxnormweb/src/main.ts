@@ -48,7 +48,7 @@ import {
   type SubjectMap,
   type TissueCovariate,
 } from "@neurodesk/voxnormweb";
-import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RANGE, clampedText, defaultThreads, outsideCsf, outsideOnView, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "./config.ts";
+import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RANGE, TISSUE_CLAMP_BITS, clampedOnView, clampedText, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "./config.ts";
 import { cachingFetch, clearModelCache, pruneOldCaches } from "./model-store/persistent-cache.ts";
 import { createZViewer } from "./viewer.ts";
 import { acquisitionFromSidecar, addRawFiles, defaultCorrection, missingForRun, sortRawFiles, type Correction, type RawFiles } from "./raw/inputs.ts";
@@ -147,6 +147,10 @@ interface ZmapOutput {
   locate: ReturnType<typeof voxelAtMm>;
   /** World position (mm) → whether Hide CSF hides the voxel shown there; null if there is no CSF map to hide by. */
   hiddenAt: ((mm: ArrayLike<number>) => boolean) | null;
+  /** World position (mm) → whether Hide clamped hides the voxel shown there; null if there is no clamped mask to hide by. */
+  clampedAt: ((mm: ArrayLike<number>) => boolean) | null;
+  /** Whether Hide clamped hides any voxel of this z-map. */
+  anyClamped: boolean;
   /** The kernel's `outside` bits (1 age, 2 CSF, 4 WM) on the grid of `values`, 0 where not scored, for the readout. */
   outside: Uint8Array;
 }
@@ -187,14 +191,12 @@ interface DisplayChoice {
 /**
  * Display copies of one z-map, saturated at the limit asked for, with or without the voxels where
  * the subject's CSF probability (`csf`, in the order of `z`; null: none to hide by) is above
- * CSF_HIDE_THRESHOLD, and with or without the voxels where the kernel clamped CSF or WM (`outside`,
- * its clamped bits in the order of `z`); the last one is kept. Display only: the z-map's file
- * keeps every scored voxel.
+ * CSF_HIDE_THRESHOLD, and with or without the voxels Hide clamped hides (`clamped`, 1 there, in
+ * the order of `z`); the last one is kept. Display only: the z-map's file keeps every scored voxel.
  */
-function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, map: SubjectMap, name: string, csf: ArrayLike<number> | null, outside: ArrayLike<number>): (choice: DisplayChoice) => DisplayCopies {
+function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, map: SubjectMap, name: string, csf: ArrayLike<number> | null, clamped: ArrayLike<number>): (choice: DisplayChoice) => DisplayCopies {
   const magnitude = z.map(Math.abs);
   const tissue = csf ? outsideCsf(valid, csf) : valid;
-  const clamped = tissueClamped(valid, outside);
   const ones = new Float64Array(z.length).fill(1);
   let last: { choice: DisplayChoice; copies: DisplayCopies } | null = null;
   const file = (bytes: Uint8Array, suffix: string) => new File([bytes as Uint8Array<ArrayBuffer>], name.replace(/\.nii\.gz$/, `${suffix}.nii`));
@@ -228,8 +230,13 @@ function displayCopies(z: Float64Array, valid: Uint8Array, mapping: Int32Array, 
  */
 function csfHiddenAt(valid: Uint8Array, csf: ArrayLike<number>, mapping: Int32Array, header: SubjectMap["header"]): (mm: ArrayLike<number>) => boolean {
   const shown = outsideCsf(valid, csf);
+  return hiddenAt(Uint8Array.from(valid, (s, v) => (s && !shown[v] ? 1 : 0)), mapping, header);
+}
+
+/** World position (mm) → whether the voxel there is `hide`den (1, in the order `mapping` places on the grid of `header`). */
+function hiddenAt(hide: ArrayLike<number>, mapping: Int32Array, header: SubjectMap["header"]): (mm: ArrayLike<number>) => boolean {
   const hidden = new Uint8Array(header.nx * header.ny * header.nz);
-  for (let v = 0; v < mapping.length; v++) if (valid[v] && !shown[v]) hidden[mapping[v]] = 1;
+  for (let v = 0; v < mapping.length; v++) if (hide[v]) hidden[mapping[v]] = 1;
   const locate = voxelAtMm(header);
   return (mm) => {
     const voxel = locate(mm);
@@ -316,11 +323,12 @@ async function showOutput(marker: string, logged = true) {
     if (!voxel) return "";
     const value = output.values[voxel.index];
     const where = `${voxel.centre.map((v) => Number(v.toFixed(1))).join(", ")} mm`;
-    // The readout keeps a hidden voxel's z (a decision on #33), and says it is hidden.
-    const hidden = hideCsf() && output.hiddenAt?.(mm) ? " · hidden (CSF)" : "";
-    // Which tissue covariates were clamped at the voxel (#39), and whether Hide clamped hides it.
+    // The readout keeps a hidden voxel's z (a decision on #33), and says why it is hidden: by the voxel as drawn.
+    const why = [hideCsf() && output.hiddenAt?.(mm) && "CSF", hideClamped() && output.clampedAt?.(mm) && "clamped"].filter(Boolean);
+    const hidden = why.length ? ` · hidden (${why.join(", ")})` : "";
+    // Which tissue covariates were clamped at the voxel scored (#39).
     const clampedHere = clampedText(output.outside[voxel.index]);
-    const clamped = clampedHere && ` · ${clampedHere}${hideClamped() ? " (hidden)" : ""}`;
+    const clamped = clampedHere && ` · ${clampedHere}`;
     return `${where} · ${Number.isFinite(value) ? `${marker} z = ${value.toFixed(3)}${clamped}${hidden}` : `${marker} not scored`}`;
   });
   $("emptyState").hidden = true;
@@ -328,8 +336,9 @@ async function showOutput(marker: string, logged = true) {
 }
 
 function showingText(marker: string): string {
-  const csf = hideCsf() && outputs[marker]?.hiddenAt ? ` · hidden where CSF probability > ${CSF_HIDE_THRESHOLD}` : "";
-  const clamped = hideClamped() ? " · hidden where CSF or WM was clamped" : "";
+  const output = outputs[marker];
+  const csf = hideCsf() && output?.hiddenAt ? ` · hidden where CSF probability > ${CSF_HIDE_THRESHOLD}` : "";
+  const clamped = !hideClamped() || !output?.clampedAt ? "" : output.anyClamped ? " · hidden where CSF or WM was clamped" : " · CSF and WM clamped nowhere";
   if (!background) return `Showing ${marker} z-map · colour saturates at |z| = ${zLimit}${csf}${clamped}`;
   const { fromZ, opacity } = overlayStyle();
   return `Showing ${marker} z-map over ${background.name} · ${fromZ
@@ -647,15 +656,18 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
         values[mapping[v]] = z[v];
         outside[mapping[v]] = result.outside[v];
       }
+      const hideMask = tissueClamped(valid, result.outside);
       produced[marker] = {
         description: `${marker} z-map · ${scored.toLocaleString("en")} voxels`,
         file: new File([nifti as Uint8Array<ArrayBuffer>], name, { type: "application/gzip" }),
-        views: displayCopies(z, valid, mapping, input.map, name, tissue.probCSF, result.outside),
+        views: displayCopies(z, valid, mapping, input.map, name, tissue.probCSF, hideMask),
         header: input.map.header,
         values,
         outside,
         locate: voxelAtMm(input.map.header),
         hiddenAt: csfHiddenAt(valid, tissue.probCSF, mapping, input.map.header),
+        clampedAt: hiddenAt(hideMask, mapping, input.map.header),
+        anyClamped: hideMask.includes(1),
       };
       producedMasks[marker] = {
         description: `${marker} covariates out of range`,
@@ -734,7 +746,9 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
   // The CSF is for display only (Hide CSF): without it the z-maps are still shown, with nothing hidden.
   const csfMap = tissueInput("probCSF");
   const csf = csfMap ? new Uint8Array(await csfMap.file.arrayBuffer()) : undefined;
-  const result = await runNativeWorker({ native: raw.native, ukb: raw.ukb, zmaps, csf, threads: raw.threads, signal });
+  // Each marker's clamped voxels (CSF or WM) on the UKB grid, resampled as the CSF is: display only (Hide clamped).
+  const clamped = Object.fromEntries(Object.entries(produced).map(([marker, output]) => [marker, Uint8Array.from(output.outside, (bits) => (bits & TISSUE_CLAMP_BITS ? 1 : 0))]));
+  const result = await runNativeWorker({ native: raw.native, ukb: raw.ukb, zmaps, csf, clamped, threads: raw.threads, signal });
   let viewCsf: ArrayLike<number> | null = null;
   let csfProblem = csfMap ? result.view.csfError : "there is no CSF probability map";
   if (result.view.csf) {
@@ -745,6 +759,14 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
     }
   }
   if (!viewCsf) log.log(`Hide CSF is off for this run's z-maps: ${csfProblem ?? "the CSF probability did not come back"}`, "warning");
+  const viewClamped: Record<string, ArrayLike<number>> = {};
+  let clampedProblem = result.view.clampedError;
+  try {
+    for (const [marker, bytes] of Object.entries(result.view.clamped ?? {})) viewClamped[marker] = (await loadSubjectMap(`${marker}_clamped_view.nii`, bytes.buffer as ArrayBuffer)).data;
+  } catch (error) {
+    clampedProblem = (error as Error).message;
+  }
+  if (clampedProblem) log.log(`Hide clamped is off for this run's z-maps: ${clampedProblem}`, "warning");
   const lookup = await loadSubjectMap("ukb_voxel.nii", result.view.ukbVoxel.buffer as ArrayBuffer);
   const locateView = voxelAtMm(lookup.header);
   // The view voxel under the crosshair → the UKB voxel it maps to, whose true z the readout gives.
@@ -760,20 +782,22 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
     const z = Float64Array.from(map.data);
     const valid = Uint8Array.from(z, (v) => (v !== 0 && Number.isFinite(v) ? 1 : 0));
     const identity = Int32Array.from(z, (_, i) => i);
-    const viewOutside = outsideOnView(map.header, valid, (mm) => {
-      const at = locate(mm);
-      return at ? output.outside[at.index] : 0;
-    });
+    // Hidden or not by the view voxel as drawn (more than half from clamped UKB voxels), as for the CSF.
+    const share = clampedProblem ? undefined : viewClamped[marker];
+    if (!share && !clampedProblem) log.log(`Hide clamped is off for ${marker}'s z-map: its clamped mask did not come back`, "warning");
+    const hideMask = share ? clampedOnView(valid, share) : new Uint8Array(valid.length);
     outputs[marker] = {
       description: `${marker} z-map in native space · 2 mm`,
       file: new File([result.native.zmaps[marker] as Uint8Array<ArrayBuffer>], name, { type: "application/gzip" }),
-      views: displayCopies(z, valid, identity, map, name, viewCsf, viewOutside),
+      views: displayCopies(z, valid, identity, map, name, viewCsf, hideMask),
       header: map.header,
       values: output.values,
       outside: output.outside,
       locate,
       // Hidden or not by the view voxel under the crosshair, as drawn; the z is the UKB voxel's.
       hiddenAt: viewCsf && csfHiddenAt(valid, viewCsf, identity, map.header),
+      clampedAt: share ? hiddenAt(hideMask, identity, map.header) : null,
+      anyClamped: hideMask.includes(1),
     };
   }
   const t1 = new File([gzipSync(raw.native.t1, { level: 6 }) as Uint8Array<ArrayBuffer>], NATIVE_T1_NAME, { type: "application/gzip" });

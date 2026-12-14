@@ -279,7 +279,7 @@ for (const layout of ["ras", "minc", "las"]) {
         const named = ["CSF", "WM"].filter((_, k) => outside[v] & (2 << k)).join(" and ");
         if (named) expect(text, `${layout} at ${centre}`).toContain(`${named} clamped`);
         else expect(text, `${layout} at ${centre}`).not.toContain("clamped");
-        expect(text.includes("(hidden)"), "Hide clamped is off").toBe(false);
+        expect(text, "Hide clamped is off").not.toContain("clamped)");
         scored++;
       }
     }
@@ -455,20 +455,36 @@ test("the ±|z| box sets where the colour saturates, for display only", async ({
   expect(expected.some((value) => Math.abs(value) > 1), "the map has |z| beyond the display limit").toBe(true);
 });
 
+/** The canvas once it has stopped changing: two screenshots in a row alike, not a fixed wait. */
+async function settledShot(canvas) {
+  let last = await canvas.screenshot();
+  for (let k = 0; k < 50; k++) {
+    await canvas.page().waitForTimeout(100);
+    const next = await canvas.screenshot();
+    if (Buffer.compare(next, last) === 0) return next;
+    last = next;
+  }
+  throw new Error("the viewer did not settle in 5 s");
+}
+
+/** Waits until the canvas no longer looks as `before` did (the viewer has redrawn after a change). */
+async function expectRedrawn(canvas, before, message) {
+  await expect.poll(async () => Buffer.compare(await canvas.screenshot(), before) !== 0, { message, timeout: 10_000 }).toBe(true);
+}
+
 test("Hide CSF hides the voxels where the subject is mostly CSF, for display only", async ({ page }) => {
   await prepare(page);
   await runToEnd(page);
   const box = page.locator("#hideCsf");
   const canvas = page.locator("#gl1");
   await expect(box).toBeChecked();
-  const hidden = await canvas.screenshot();
+  const hidden = await settledShot(canvas);
   const showingLines = async () => ((await page.locator("#technicalLog").textContent()).match(/Showing FA z-map/g) ?? []).length;
   const logged = await showingLines();
   await box.uncheck();
   await expect(page.locator("#statusText")).toContainText("Showing FA z-map");
   await expect(page.locator("#statusText")).not.toContainText("hidden where CSF");
-  await page.waitForTimeout(300);
-  expect(Buffer.compare(await canvas.screenshot(), hidden), "showing the CSF voxels changes the view").not.toBe(0);
+  await expectRedrawn(canvas, hidden, "showing the CSF voxels changes the view");
   await box.check();
   await expect(page.locator("#statusText")).toContainText("hidden where CSF probability > 0.5");
   // A redisplay from the box changes the status bar only, not the log.
@@ -488,14 +504,13 @@ test("Hide clamped hides the voxels where CSF or WM was clamped, for display onl
   const box = page.locator("#hideClamped");
   const canvas = page.locator("#gl1");
   await expect(box).not.toBeChecked();
-  await page.waitForTimeout(300);
-  const shown = await canvas.screenshot();
+  const shown = await settledShot(canvas);
   const showingLines = async () => ((await page.locator("#technicalLog").textContent()).match(/Showing FA z-map/g) ?? []).length;
   const logged = await showingLines();
   await box.check();
+  // The synthetic subject has clamped voxels, some on the slice shown: the view must change.
   await expect(page.locator("#statusText")).toContainText("hidden where CSF or WM was clamped");
-  await page.waitForTimeout(300);
-  expect(Buffer.compare(await canvas.screenshot(), shown), "hiding the clamped voxels changes the view").not.toBe(0);
+  await expectRedrawn(canvas, shown, "hiding the clamped voxels changes the view (needs a clamped voxel on the slice shown)");
   // Another marker keeps the box on. Redisplays from the box change the status bar only: the one
   // new FA line in the log is from viewing FA again.
   await page.locator("#resultList").getByRole("button", { name: "View", exact: true }).nth(2).click();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, TISSUE_CLAMP_BITS, clampedText, defaultThreads, outsideCsf, outsideOnView, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "../src/config.ts";
+import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, CLAMPED_HIDE_THRESHOLD, TISSUE_CLAMP_BITS, clampedOnView, clampedText, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "../src/config.ts";
 import { STEPS } from "@neurodesk/voxnormweb/pipeline";
 
 test("the log has one line per raw step as it starts, and one for the whole DWI correction", () => {
@@ -61,17 +61,9 @@ test("Hide clamped hides shown voxels where CSF or WM was clamped, not age alone
   assert.equal(clampedText(7), "CSF and WM clamped");
 });
 
-test("raw mode reads each scored view voxel's clamped bits at its centre in mm", () => {
-  // A 3×2×2 view grid at 2 mm, x flipped, origin (10, -4, 6).
-  const header = { nx: 3, ny: 2, affine: [[-2, 0, 0, 10], [0, 2, 0, -4], [0, 0, 2, 6], [0, 0, 0, 1]] };
-  const valid = Uint8Array.from([1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0]);
-  const seen = [];
-  const out = outsideOnView(header, valid, (mm) => {
-    seen.push(mm);
-    return mm[0] === 8 && mm[1] === -2 && mm[2] === 8 ? 6 : 1;
-  });
-  // Voxel (1, 1, 1) is index 1 + 3 * (1 + 2 * 1) = 10, at (8, -2, 8) mm.
-  assert.deepEqual([...out], [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 6, 0]);
-  assert.equal(seen.length, 10, "unscored voxels are not looked up");
-  assert.deepEqual(seen[0], [10, -4, 6]);
+test("raw mode hides shown view voxels made mostly of clamped UKB voxels", () => {
+  assert.equal(CLAMPED_HIDE_THRESHOLD, 0.5);
+  const shown = Uint8Array.from([1, 1, 1, 1, 0, 1]);
+  const share = Float32Array.from([0, 0.5, 0.51, 1, 1, Number.NaN]);
+  assert.deepEqual([...clampedOnView(shown, share)], [0, 0, 1, 1, 0, 0]);
 });

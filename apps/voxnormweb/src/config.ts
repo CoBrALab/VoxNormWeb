@@ -58,20 +58,15 @@ export function clampedText(bits: number): string {
   return names.length ? `${names.join(" and ")} clamped` : "";
 }
 
+/** A raw run's view voxel is hidden by Hide clamped when more than this share of it comes from clamped UKB voxels (as CSF_HIDE_THRESHOLD for the CSF). */
+export const CLAMPED_HIDE_THRESHOLD = 0.5;
+
 /**
- * The clamped bits on a raw run's 2 mm view grid (`header`: nx, ny and its raw affine), for the
- * Hide clamped box: at each scored (`valid`) voxel's centre, the bits `at` gives for that world
- * position (mm), those of the UKB voxel there as the readout reads them; 0 elsewhere.
+ * The voxels the Hide clamped box hides on a raw run's view grid: 1 where a voxel is `shown` and
+ * `share`, the clamped mask resampled linearly onto that grid, is above CLAMPED_HIDE_THRESHOLD; else 0.
  */
-export function outsideOnView(header: { nx: number; ny: number; affine: ArrayLike<ArrayLike<number>> }, valid: ArrayLike<number>, at: (mm: number[]) => number): Uint8Array {
-  const { nx, ny, affine } = header;
-  const out = new Uint8Array(valid.length);
-  for (let i = 0; i < valid.length; i++) {
-    if (!valid[i]) continue;
-    const p = [i % nx, Math.floor(i / nx) % ny, Math.floor(i / (nx * ny))];
-    out[i] = at([0, 1, 2].map((r) => affine[r][0] * p[0] + affine[r][1] * p[1] + affine[r][2] * p[2] + affine[r][3]));
-  }
-  return out;
+export function clampedOnView(shown: ArrayLike<number>, share: ArrayLike<number>): Uint8Array {
+  return Uint8Array.from({ length: shown.length }, (_, v) => (shown[v] && share[v] > CLAMPED_HIDE_THRESHOLD ? 1 : 0));
 }
 
 /** The default thread budget for raw-data preprocessing (at most what the device reports). */
