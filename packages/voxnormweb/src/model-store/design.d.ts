@@ -10,3 +10,7 @@ export function checkDesign(marker: string, attrs: Record<string, unknown>): voi
  * training rows (ties to the lexically smaller level).
  */
 export function applyLevels(beLevelColumns: readonly string[], levelTotals: ArrayLike<number>, sex: string): Record<string, string>;
+/** The levels VoxNorm scores ComBat-harmonized data at (normative --combat). */
+export const COMBAT_LEVELS: Readonly<{ Scanner: "Other"; Sequence: "UKB" }>;
+/** COMBAT_LEVELS where the store has the level, otherwise applyLevels's. */
+export function combatLevels(beLevelColumns: readonly string[], levelTotals: ArrayLike<number>, sex: string): Record<string, string>;

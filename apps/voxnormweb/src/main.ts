@@ -29,6 +29,7 @@ import {
   guessRole,
   isMarker,
   levelsText,
+  loadCombatModel,
   NothingScoredError,
   outsideFileName,
   loadSubjectMap,
@@ -41,6 +42,7 @@ import {
   voxelAtMm,
   zmapFileName,
   type BackgroundImage,
+  type CombatModel,
   type Covariates,
   type Marker,
   type ModelStore,
@@ -149,6 +151,8 @@ let outputs: Record<string, ZmapOutput> = {};
 let masks: Record<string, MaskOutput> = {};
 /** Download-only rows after the z-maps (a raw run's processed T1). */
 let downloads: Record<string, MaskOutput> = {};
+/** Each marker's ComBat-harmonized map, after its out-of-range mask (maps mode only). */
+let harmonizedMaps: Record<string, MaskOutput> = {};
 let store: ModelStore | null = null;
 /** A store served over HTTP, read through the persistent cache. */
 const urlSource = (url: string): StoreSource => ({ kind: "url", url, fetch: cachingFetch() });
@@ -234,14 +238,17 @@ const tissueInput = (name: TissueCovariate) => inputs.find((i) => i.role === nam
 
 function refreshActions() {
   const inputsReady = rawMode() ? rawMissing().length === 0 && rawThreads() !== null : markerInputs().length > 0 && TISSUE_COVARIATES.every(tissueInput);
-  const ready = !running && storeSource && uiCovariates() && inputsReady;
+  // ComBat models, when given, need the scan's batch, and must be read before a run starts.
+  const combatReady = !combatLoading && !combatFailed && (!combat || combatBatch() !== "");
+  const ready = !running && storeSource && uiCovariates() && inputsReady && combatReady;
   ($("runButton") as HTMLButtonElement).disabled = !ready;
 }
 
 /** While scoring, nothing that feeds the run may change. */
 function setBusy(busy: boolean) {
   for (const id of ["imageInput", "backgroundInput", "clearBackgroundButton", "storeFolder", "storeUrl", "age", "sex", "clearCacheButton",
-    "modeRaw", "modeMaps", "rawInput", "clearRawButton", "peDirection", "correction", "threads"]) ($(id) as HTMLInputElement).disabled = busy;
+    "modeRaw", "modeMaps", "rawInput", "clearRawButton", "peDirection", "correction", "threads",
+    "combatUrl", "combatFolder", "combatBatch", "clearCombatButton"]) ($(id) as HTMLInputElement).disabled = busy;
   for (const select of $("mapList").querySelectorAll("select")) select.disabled = busy;
   exampleControl.setDisabled(busy);
   refreshActions();
@@ -253,7 +260,7 @@ const results = createResultList<ZmapOutput | MaskOutput>({
   onDownload: (_stage, result) => result && downloadFile(result.file),
 });
 
-/** The z-maps, each followed by its out-of-range mask, then the other downloads. */
+/** The z-maps, each followed by its out-of-range mask and its harmonized map, then the other downloads. */
 function renderResults(order: string[] = Object.keys(outputs)) {
   const rows: Record<string, ZmapOutput | MaskOutput> = {};
   const stages: string[] = [];
@@ -263,6 +270,10 @@ function renderResults(order: string[] = Object.keys(outputs)) {
     if (masks[marker]) {
       rows[`${marker}-outside`] = masks[marker];
       stages.push(`${marker}-outside`);
+    }
+    if (harmonizedMaps[marker]) {
+      rows[`${marker}-combat`] = harmonizedMaps[marker];
+      stages.push(`${marker}-combat`);
     }
   }
   for (const [key, row] of Object.entries(downloads)) {
@@ -420,6 +431,7 @@ function resetOutputs() {
   outputs = {};
   masks = {};
   downloads = {};
+  harmonizedMaps = {};
   shownMarker = null;
   results.render({});
 }
@@ -516,6 +528,129 @@ function setStoreSource(source: StoreSource | null) {
   refreshActions();
 }
 
+// --- ComBat models (issue #41) -----------------------------------------------------------------
+// A site's models from voxnorm combat --mode fit, one <marker>.npz per marker: each marker's map
+// is harmonized with its model, at the scan's batch, before it is scored.
+
+/** The ComBat models in use: one per marker that has one, and every batch any of them was fit on. */
+interface CombatSet {
+  label: string;
+  models: Partial<Record<Marker, CombatModel>>;
+  batches: string[];
+}
+let combat: CombatSet | null = null;
+/** While ComBat models are being read: no run until they are in. */
+let combatLoading = false;
+/** The chosen ComBat models could not be read: no run (it would score without them) until fixed or removed. */
+let combatFailed = false;
+/** Bumped by every change of the ComBat models, so a slow read cannot replace a newer choice. */
+let combatGeneration = 0;
+/** The URL the ComBat models in use (or being read) came from; null for a folder or none. */
+let combatUrlInUse: string | null = null;
+const combatBatch = () => ($("combatBatch") as HTMLSelectElement).value;
+/** File name of a marker's ComBat model. */
+const combatFile = (marker: Marker) => `${marker}.npz`;
+
+function setCombat(set: CombatSet | null) {
+  combat = set;
+  const select = $("combatBatch") as HTMLSelectElement;
+  select.replaceChildren(new Option("Choose…", ""), ...(set?.batches ?? []).map((b) => new Option(b, b)));
+  if (set?.batches.length === 1) select.value = set.batches[0];
+  $("combatBatchField").hidden = !set;
+  $("clearCombatButton").hidden = !set && !combatFailed;
+  $("combatInfo").hidden = !set;
+  $("combatInfo").textContent = set ? `${set.label} · ${Object.keys(set.models).join(", ")}` : "";
+  updateCombatNote();
+  refreshActions();
+}
+
+/** Maps mode's site note: harmonized with ComBat, or site effects not removed. */
+function updateCombatNote() {
+  const batch = combat ? combatBatch() : "";
+  $("siteWarning").hidden = Boolean(batch);
+  $("combatNote").hidden = !batch;
+  $("combatNote").textContent = batch ? `Harmonized with ComBat before scoring: batch ${batch}, models for ${Object.keys(combat!.models).join(", ")}.` : "";
+}
+
+/** Forget the ComBat models: score without ComBat. */
+function clearCombat() {
+  combatGeneration++;
+  combatLoading = false;
+  combatFailed = false;
+  combatUrlInUse = null;
+  ($("combatUrl") as HTMLInputElement).value = "";
+  setCombat(null);
+}
+
+/** Read each marker's model with `read` (null: none for that marker), check them, and use them. */
+async function loadCombat(label: string, read: (marker: Marker) => Promise<Uint8Array | null>) {
+  if (running) throw new Error("Wait for the current run to finish, or cancel it.");
+  const generation = ++combatGeneration;
+  combatFailed = false;
+  setCombat(null);
+  combatLoading = true;
+  refreshActions();
+  showStatus(`Reading the ComBat models in ${label}…`);
+  try {
+    const models: Partial<Record<Marker, CombatModel>> = {};
+    for (const marker of MARKERS) {
+      const bytes = await read(marker);
+      if (generation !== combatGeneration) return;
+      if (bytes) models[marker] = await loadCombatModel(bytes, { marker, label: `${label}/${combatFile(marker)}` });
+    }
+    if (generation !== combatGeneration) return;
+    const found = Object.values(models) as CombatModel[];
+    if (!found.length) throw new Error(`${label}: no ComBat model found (${MARKERS.map(combatFile).join(", ")})`);
+    const batches = [...new Set(found.flatMap((m) => m.batches))].sort();
+    combatLoading = false;
+    setCombat({ label, models, batches });
+    const without = MARKERS.filter((m) => !models[m]);
+    status(`ComBat models for ${Object.keys(models).join(", ")}, fit on ${batches.join(", ")}${without.length ? ` · no model for ${without.join(", ")}: scored uncorrected` : ""}${batches.length > 1 ? " · choose the scan's batch" : ""}`);
+  } catch (error) {
+    if (generation === combatGeneration) {
+      combatFailed = true;
+      $("clearCombatButton").hidden = false;
+      throw new Error(`${(error as Error).message} · fix the ComBat models or remove them to score without ComBat`, { cause: error });
+    }
+  } finally {
+    if (generation === combatGeneration) {
+      combatLoading = false;
+      refreshActions();
+    }
+  }
+}
+
+/** Use the ComBat models in a folder (<marker>.npz at its top level). */
+function useCombatFolder(files: File[]) {
+  const label = files[0].webkitRelativePath.split("/")[0] || "the folder";
+  const byName = new Map(files.filter((f) => f.webkitRelativePath.split("/").length <= 2).map((f) => [f.name, f]));
+  ($("combatUrl") as HTMLInputElement).value = "";
+  combatUrlInUse = null;
+  return loadCombat(label, async (marker) => {
+    const file = byName.get(combatFile(marker));
+    return file ? new Uint8Array(await file.arrayBuffer()) : null;
+  });
+}
+
+/** Use the ComBat models at a URL (<url>/<marker>.npz; a 404 means no model for that marker). */
+function useCombatUrl(url: string) {
+  const base = url.replace(/\/+$/, "");
+  ($("combatUrl") as HTMLInputElement).value = url;
+  combatUrlInUse = url;
+  return loadCombat(base, async (marker) => {
+    const address = `${base}/${combatFile(marker)}`;
+    let response: Response;
+    try {
+      response = await fetch(address);
+    } catch (error) {
+      throw new Error(`${address}: ${(error as Error).message} (is the server reachable, and does it allow CORS?)`, { cause: error });
+    }
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${address}: HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  });
+}
+
 interface RunResult {
   artifacts: { role: string; file: File }[];
   provenance: Record<string, unknown>;
@@ -543,6 +678,11 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     tissueMaps[name] = input.map;
   }
   const tissue = tissueOnGrid(modelStore.grid, tissueMaps);
+  const batch = combat ? combatBatch() : "";
+  if (combat && !batch) throw new Error("Choose the scan's batch for the ComBat models under Normative models");
+  const combatSet = combat;
+  /** The marker's ComBat model and the scan's batch, when the marker has a model. */
+  const combatFor = (marker: Marker) => (combatSet?.models[marker] ? { model: combatSet.models[marker]!, batch } : undefined);
   // ISOVF is scored only inside the field of view its session's FA map marks.
   const fieldOfView = (marker: Marker) => chosen.find((i) => i.role === FIELD_OF_VIEW[marker] && !i.problem)?.map;
   const whyNot = (input: InputMap & { role: Marker }): string | undefined => {
@@ -550,6 +690,9 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     if (!modelStore.markers.includes(input.role)) return `the store has no ${input.role} models`;
     const needed = FIELD_OF_VIEW[input.role];
     if (needed && !fieldOfView(input.role)) return `${input.role} needs the ${needed} map of the same session: load it too`;
+    // VoxNorm leaves a scan out of a marker whose ComBat model does not know its batch.
+    const model = combatFor(input.role)?.model;
+    if (model && !model.batches.includes(batch)) return `its ComBat model was not fit on batch ${batch} (only ${model.batches.join(", ")}), so it is not scored`;
     return undefined;
   };
   const usable = chosen.filter((i) => !whyNot(i));
@@ -566,6 +709,9 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   if (!raw && background && background === rawViewBackground) setBackground(null);
   const produced: Record<string, ZmapOutput> = {};
   const producedMasks: Record<string, MaskOutput> = {};
+  const producedHarmonized: Record<string, MaskOutput> = {};
+  /** Voxels ComBat corrected, per marker it corrected. */
+  const corrected: Record<string, number> = {};
   let anyClamped = false;
   let anyUnscored = false;
   const levels: Record<string, Record<string, string>> = {};
@@ -586,6 +732,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
           covariates: cov,
           tissue,
           fieldOfView: fieldOfView(marker),
+          combat: combatFor(marker),
           signal,
           onStatus: (message) => showStatus(message),
           onLoadProgress: (f) => progress.setProgress(share(f)),
@@ -626,6 +773,14 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
         file: new File([result.outsideNifti as Uint8Array<ArrayBuffer>], outsideFileName(marker), { type: "application/gzip" }),
         viewable: false,
       };
+      if (result.harmonized) {
+        corrected[marker] = result.harmonized.corrected;
+        producedHarmonized[marker] = {
+          description: `${marker} harmonized with ComBat · batch ${batch}`,
+          file: new File([result.harmonized.nifti as Uint8Array<ArrayBuffer>], `${marker}_combat.nii.gz`, { type: "application/gzip" }),
+          viewable: false,
+        };
+      }
       log.log(`${marker}: ${scored.toLocaleString("en")} voxels scored at ${levelsText(result.levels)}`, "info");
       progress.setProgress(share(1));
     }
@@ -634,6 +789,11 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     for (const line of clampingSummary(cov, clamped, chosen.map((i) => i.role))) log.log(line, "warning");
   }
   if (!done.length) throw new Error(skipped.at(-1)!.reason);
+  const uncorrected = combatSet ? done.map((i) => i.role).filter((m) => !(m in corrected)) : [];
+  if (combatSet) {
+    const list = Object.entries(corrected).map(([m, n]) => `${m} (${n.toLocaleString("en")} voxels)`).join(", ");
+    log.log(`ComBat ${combatSet.label}, batch ${batch}: corrected ${list || "nothing"}${uncorrected.length ? ` · no model, scored uncorrected: ${uncorrected.join(", ")}` : ""}`, uncorrected.length ? "warning" : "info");
+  }
   if (raw) {
     // Raw data: the z-maps on the subject's T1; the downloads are in native space only.
     const view = await toNative(produced, raw, signal);
@@ -645,6 +805,8 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   } else {
     outputs = produced;
     masks = producedMasks;
+    // Raw runs download native-space maps only; the harmonized maps are in UKB space.
+    harmonizedMaps = producedHarmonized;
   }
   const order = done.map((i) => i.role);
   renderResults(order);
@@ -661,6 +823,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     artifacts: [
       ...Object.values(outputs).map((o) => ({ role: "zmap", file: o.file })),
       ...Object.values(masks).map((o) => ({ role: "outside", file: o.file })),
+      ...Object.values(harmonizedMaps).map((o) => ({ role: "harmonized", file: o.file })),
       ...Object.values(downloads).map((o) => ({ role: "t1", file: o.file })),
     ],
     provenance: {
@@ -671,8 +834,16 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
       covariates: cov,
       tissue: Object.fromEntries(TISSUE_COVARIATES.map((t) => [t, tissueInput(t)?.file.name])),
       markers: order,
-      // Site effects are not removed: scored at the store's own most common scanner and sequence.
+      // Without ComBat, site effects are not removed: scored at the store's own most common scanner
+      // and sequence. With it, at Scanner=Other where the store has it (voxnorm normative --combat).
       levels,
+      combat: combatSet ? {
+        models: combatSet.label,
+        batch,
+        corrected,
+        uncorrected,
+        fitted: Object.fromEntries(Object.entries(combatSet.models).map(([m, model]) => [m, model!.meta.created ?? null])),
+      } : null,
       clamped,
       unscored,
       skipped: skipped.map(({ input, reason }) => ({ file: input.file.name, marker: input.role, reason })),
@@ -1029,6 +1200,28 @@ $("storeFolder").addEventListener("change", (event) => {
   $("storeInfo").hidden = false;
   $("storeInfo").textContent = `${files[0].webkitRelativePath.split("/")[0]} · ${files.length} files`;
 });
+$("combatUrl").addEventListener("change", () => {
+  const url = ($("combatUrl") as HTMLInputElement).value.trim();
+  if (!url) return clearCombat();
+  // The box fires change again when it loses focus (choosing the batch, say): read only a new URL.
+  // To read the same URL again, remove the models first.
+  if (url === combatUrlInUse) return;
+  void useCombatUrl(url).catch((error) => status((error as Error).message, true));
+});
+$("combatFolder").addEventListener("change", (event) => {
+  const target = event.target as HTMLInputElement;
+  const files = Array.from(target.files ?? []);
+  target.value = "";
+  if (files.length) void useCombatFolder(files).catch((error) => status((error as Error).message, true));
+});
+$("combatBatch").addEventListener("change", () => {
+  updateCombatNote();
+  refreshActions();
+});
+$("clearCombatButton").addEventListener("click", () => {
+  clearCombat();
+  status("ComBat models removed · maps are scored without ComBat");
+});
 $("clearCacheButton").addEventListener("click", () => {
   void clearModelCache().then((cleared) => status(cleared ? "Cached models cleared" : "No cached models"));
 });
@@ -1107,6 +1300,17 @@ registerAppAutomation({
       } else if (!storeSource) {
         throw new Error("zmap needs storeUrl until a default model store is published");
       }
+      // combatUrl, else the ComBat models already chosen in the page, if any; batch picks the scan's batch.
+      const combatUrl = typeof parameters.combatUrl === "string" ? parameters.combatUrl.trim() : "";
+      if (combatUrl && (combatUrl !== combatUrlInUse || !combat)) await useCombatUrl(combatUrl);
+      if (parameters.batch !== undefined && parameters.batch !== "") {
+        const batch = String(parameters.batch);
+        if (!combat) throw new Error("batch is for ComBat models: give combatUrl too");
+        if (!combat.batches.includes(batch)) throw new Error(`batch ${batch} is not one the ComBat models were fit on (${combat.batches.join(", ")})`);
+        ($("combatBatch") as HTMLSelectElement).value = batch;
+        updateCombatNote();
+      }
+      if (combat && !combatBatch()) throw new Error(`zmap needs batch with ComBat models (${combat.batches.join(", ")})`);
       clearMaps();
       await loadMaps(given.maps as File[], signal);
       const unnamed = inputs.filter((i) => !i.role).map((i) => i.file.name);

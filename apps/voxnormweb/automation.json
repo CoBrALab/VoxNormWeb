@@ -7,7 +7,7 @@
   "operations": {
     "zmap": {
       "title": "Normative z-maps",
-      "description": "Score each map against the voxel models for its marker (named in the file name: FA, MD, ICVF, ISOVF or OD) given the subject's age, sex and CSF and WM probability maps (named probCSF and probWM). ISOVF is scored only if the FA map is given too. Scored at the store's most common scanner and sequence: site effects are not removed.",
+      "description": "Score each map against the voxel models for its marker (named in the file name: FA, MD, ICVF, ISOVF or OD) given the subject's age, sex and CSF and WM probability maps (named probCSF and probWM). ISOVF is scored only if the FA map is given too. Without ComBat models, scored at the store's most common scanner and sequence: site effects are not removed. With them (combatUrl and batch), each map is harmonized with its marker's model first and scored as voxnorm normative --combat scores it.",
       "mode": "batch",
       "inputs": {
         "maps": {
@@ -40,6 +40,14 @@
         "storeUrl": {
           "type": "string",
           "description": "URL of an nmzarr model store served with HTTP range requests and CORS (required until a default store is published)"
+        },
+        "combatUrl": {
+          "type": "string",
+          "description": "URL of a folder of ComBat models from voxnorm combat --mode fit (<marker>.npz; optional). A marker without a model is scored uncorrected."
+        },
+        "batch": {
+          "type": "string",
+          "description": "The scan's batch, one the ComBat models were fit on (required with combatUrl)"
         }
       },
       "artifacts": {
@@ -53,6 +61,12 @@
           "type": "neuro:volume",
           "mediaType": "application/gzip",
           "minimum": 1,
+          "maximum": 5
+        },
+        "harmonized": {
+          "type": "neuro:volume",
+          "mediaType": "application/gzip",
+          "minimum": 0,
           "maximum": 5
         }
       },

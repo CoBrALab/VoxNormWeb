@@ -112,3 +112,22 @@ export function applyLevels(beLevelColumns, levelTotals, sex) {
   });
   return { Sex: sex, ...Object.fromEntries(Object.entries(best).map(([effect, { level }]) => [effect, level])) };
 }
+
+/**
+ * The levels VoxNorm scores ComBat-harmonized data at (voxnorm normative
+ * --combat, n01_transfer_models.py COMBAT_SCANNER_LEVEL and
+ * COMBAT_SEQUENCE_LEVEL): Scanner=Other and Sequence=UKB for every scan.
+ */
+export const COMBAT_LEVELS = Object.freeze({ Scanner: "Other", Sequence: "UKB" });
+
+/**
+ * The batch levels a ComBat-harmonized map is scored at: COMBAT_LEVELS where
+ * the store has that level, otherwise applyLevels's (relabel_unknown_batch
+ * in --mode apply). For the UK Biobank models, which have no Scanner=Other,
+ * that is Scanner=cheadle, Sequence=UKB.
+ */
+export function combatLevels(beLevelColumns, levelTotals, sex) {
+  const levels = applyLevels(beLevelColumns, levelTotals, sex);
+  for (const [effect, level] of Object.entries(COMBAT_LEVELS)) if (beLevelColumns.includes(`${effect}=${level}`)) levels[effect] = level;
+  return levels;
+}

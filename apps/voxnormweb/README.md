@@ -13,11 +13,12 @@ VoxNormWeb scores one person's diffusion microstructure maps against voxelwise n
   - sex, scanner and sequence as batch effects.
 
   The app refuses a store fitted with any other design.
-- **Site:** the subject is scored as VoxNorm's `--mode apply` scores an unknown site: at their sex, and at the store's most common scanner and sequence (for UK Biobank, cheadle and UKB). **Site effects are not removed**; the page says so next to the inputs.
+- **Site:** the subject is scored as VoxNorm's `--mode apply` scores an unknown site: at their sex, and at the store's most common scanner and sequence (for UK Biobank, cheadle and UKB). **Site effects are not removed**; the page says so next to the inputs. With the site's [ComBat models](#combat-models), each map is harmonized before it is scored.
 - **Never extrapolated:** an age or tissue probability outside a voxel's training range is scored at the range's nearest end, as VoxNorm does. The log says how many voxels this affected.
 - **Output** (maps; for raw data see [Raw data](#raw-data)): on the input's grid:
   - `<MARKER>_zscore.nii.gz`, with NIfTI intent 5 (z-score). Voxels that were not scored are written as 0 ([ADR-0002](docs/adr/0002-missing-voxels-written-as-zero.md)).
   - `<MARKER>_outside_range.nii.gz`, a uint8 mask of the covariates clamped at each voxel (1 age, 2 CSF, 4 WM, summed). It is download only.
+  - with ComBat models, `<MARKER>_combat.nii.gz`, the harmonized map that was scored (0 where the map has no value). It is download only.
 - **Display:** colour saturates at |z| = L, 3 by default (as in the proc_nm figures). The **±|z|** box in the viewer toolbar sets L from 0.5 to 20. **Hide CSF** (on by default) hides the voxels where the subject's CSF probability is above 0.5, the ventricles and the CSF around the brain, for every marker; in raw mode the probability is resampled to the view's grid first. Downloads keep the true values and every scored voxel.
 - **Background (optional):** a T1-weighted or FLAIR image registered to UK Biobank space, at any resolution, shown under the z-map. Over it, each voxel's opacity is min(1, |z|/L), with L the colour limit, so near-normal voxels let the anatomy through; with **From |z|** off (viewer toolbar, top right), the **Overlay** slider sets one opacity for every scored voxel instead. Unscored voxels stay transparent either way. The display is interpolated between the 2 mm voxels; the readout gives each voxel's true z. It is for display only. The app checks that it covers the maps' field of view, not that it is registered.
 - **Compute:** one float64 kernel on the CPU ([ADR-0003](docs/adr/0003-cpu-f64-only-gpu-retired.md)). On real subjects, it reproduces VoxNorm's own z-maps voxel for voxel.
@@ -67,6 +68,21 @@ node e2e/serve-store.mjs /path/to/models_v03.zarr 8765
 ```
 
 Only stores at commit-pinned Hugging Face URLs (`https://huggingface.co/…/resolve/<40-hex commit>/…`) are cached in the browser, so a second visit downloads nothing. **Clear cached models** empties that cache.
+
+## ComBat models
+
+A site that has fitted ComBat models with VoxNorm (`voxnorm combat --mode fit`) can use them here, under **Normative models** → **ComBat models**: a local folder or a URL of a folder that holds `<marker>.npz` files (`FA.npz`, `MD.npz`, …). Then choose the scan's **Batch**, one of those the models were fitted on. Leave the field empty to score as before.
+
+Each marker's map is harmonized with its model before it is scored, as `voxnorm combat --mode apply` does: `Y_corrected = ((Y − m) / σ − γ*) / δ* · σ + m`, with `m = grand_mean + [age, sex] · beta_bio`, sex 0 for female and 1 for male. Voxels the model leaves out keep their value, and the corrected values are rounded to float32, as VoxNorm writes its matrices. The model's voxels are the store's voxels: both follow `templates/UKB/mask_2mm_voxel_index.parquet`.
+
+The harmonized map is scored as `voxnorm normative --combat` scores it: at `Scanner=Other` and `Sequence=UKB` where the store has those levels, otherwise at the store's most common ones. The UK Biobank store has no `Other`, so it is scored at cheadle and UKB, as VoxNorm's `--mode apply` does.
+
+- A marker without a model is scored uncorrected, and the log says so.
+- A marker whose model was not fitted on the batch is not scored: VoxNorm leaves such a scan out of that marker.
+- A model of another format or marker is refused, and nothing runs until it is fixed or removed.
+- The log has one line per run: the models, the batch, the markers corrected. The run's provenance records the same, with each model's fit date.
+
+Each model is read once, when chosen. On the UK Biobank grid (304,327 voxels), a model with three batches is about 22 MB to download and takes about 0.2 s to read; the app keeps about 25 MB of it per marker. The correction itself takes about 2 ms per map. Both run on the page's thread: neither is worth a worker.
 
 ## Code
 
