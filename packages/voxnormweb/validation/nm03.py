@@ -41,8 +41,8 @@ PREDICT_ARRAYS = [
 ]
 
 
-class _Renamed(argparse.Action):
-    """A removed option: stop and name its replacement."""
+class _RenamedToVoxnorm(argparse.Action):
+    """The removed --nm-pipeline option: stop and name --voxnorm."""
 
     def __call__(self, parser, namespace, values, option_string=None):
         parser.error(f"{option_string} was renamed to --voxnorm")
@@ -51,12 +51,17 @@ class _Renamed(argparse.Action):
 def add_voxnorm_option(ap):
     """Add --voxnorm, and stop with a clear message on the old --nm-pipeline."""
     ap.add_argument("--voxnorm", default=None)
-    ap.add_argument("--nm-pipeline", action=_Renamed, help=argparse.SUPPRESS)
+    ap.add_argument(
+        "--nm-pipeline", nargs="?", action=_RenamedToVoxnorm, help=argparse.SUPPRESS
+    )
 
 
 def use_voxnorm(path=None):
     """Put VoxNorm's src/ and src/normative/ on sys.path; return the checkout."""
-    if os.environ.get("NM_PIPELINE") and not os.environ.get("VOXNORM"):
+    # --voxnorm, then $VOXNORM, then ../VoxNorm: a stale NM_PIPELINE only
+    # matters when neither is given.
+    default = not path and not os.environ.get("VOXNORM")
+    if default and os.environ.get("NM_PIPELINE"):
         raise SystemExit(
             "Error: NM_PIPELINE was renamed to VOXNORM; update your environment."
         )
@@ -65,7 +70,7 @@ def use_voxnorm(path=None):
     ).resolve()
     if not (root / "src/normative/n01_blr.py").is_file():
         hint = ""
-        if (REPO.parent / "nm_pipeline").is_dir():
+        if default and (REPO.parent / "nm_pipeline").is_dir():
             hint = (
                 f"; nm_pipeline was renamed to VoxNorm: set VOXNORM="
                 f"{REPO.parent / 'nm_pipeline'} or rename the checkout"

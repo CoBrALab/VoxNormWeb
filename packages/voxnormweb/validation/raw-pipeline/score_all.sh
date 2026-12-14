@@ -6,18 +6,11 @@
 # demographics.tsv's sex column takes F/female/0 or M/male/1, in any case; a session with any
 # other value is skipped.
 set -euo pipefail
-if [[ -n ${NM_PIPELINE:-} && -z ${VOXNORM:-} ]]; then
-  echo "Error: NM_PIPELINE was renamed to VOXNORM; update your environment." >&2
-  exit 1
-fi
 runs=$1 nm=$2 dwiroot=$3 cohort=$4
 here=$(cd "$(dirname "$0")" && pwd)
-# VoxNorm checkout (VOXNORM, else next to this repository) and its Python environment.
-python=${NM_PYTHON:-${VOXNORM:-${here}/../../../../../VoxNorm}/env/.venv/bin/python}
-[[ -x ${python} ]] || {
-  echo "Error: no VoxNorm Python at ${python} (set VOXNORM or NM_PYTHON; nm_pipeline was renamed to VoxNorm)" >&2
-  exit 1
-}
+# VoxNorm's Python environment (NM_PYTHON, else VOXNORM's, else next to this repository).
+# shellcheck source-path=SCRIPTDIR source=voxnorm-python.sh
+source "${here}/voxnorm-python.sh"
 # Read from fd 3, so score.sh cannot eat the list, and keep a last line with no newline.
 {
   read -r -u 3 _header

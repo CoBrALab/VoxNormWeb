@@ -6,18 +6,11 @@
 # next to this repository), or NM_PYTHON at its env/.venv Python. Markers whose map is missing on
 # either side (NODDI on a single-shell series) are left out of both.
 set -euo pipefail
-if [[ -n ${NM_PIPELINE:-} && -z ${VOXNORM:-} ]]; then
-  echo "Error: NM_PIPELINE was renamed to VOXNORM; update your environment." >&2
-  exit 1
-fi
 run=$1 nm=$2 dwi=$3 age=$4 sex=$5
 here=$(cd "$(dirname "$0")" && pwd)
-# VoxNorm checkout (VOXNORM, else next to this repository) and its Python environment.
-python=${NM_PYTHON:-${VOXNORM:-${here}/../../../../../VoxNorm}/env/.venv/bin/python}
-[[ -x ${python} ]] || {
-  echo "Error: no VoxNorm Python at ${python} (set VOXNORM or NM_PYTHON; nm_pipeline was renamed to VoxNorm)" >&2
-  exit 1
-}
+# VoxNorm's Python environment (NM_PYTHON, else VOXNORM's, else next to this repository).
+# shellcheck source-path=SCRIPTDIR source=voxnorm-python.sh
+source "${here}/voxnorm-python.sh"
 cli=(node "${here}/../../bin/voxnormweb.js" --store "${NMZARR_STORE:?set NMZARR_STORE}" --age "${age}" --sex "${sex}")
 u=${nm}/anat/maps_ukb_space
 declare -A ref_stub=([FA]=dti_FA [MD]=dti_MD [ICVF]=noddi_ICVF [ISOVF]=noddi_ISOVF [OD]=noddi_OD)
