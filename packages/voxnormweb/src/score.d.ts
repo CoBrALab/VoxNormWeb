@@ -1,4 +1,5 @@
 import type { Covariates, Marker, ScoreCounts, TissueCovariate } from "./model.js";
+import type { CombatModel } from "./combat/index.js";
 import type { ModelStore } from "./model-store/index.js";
 import type { SubjectMap } from "./subject-image/index.js";
 
@@ -18,6 +19,8 @@ export interface ScoredMap {
   counts: ScoreCounts;
   /** The batch-effect levels the subject was scored at. */
   levels: Record<string, string>;
+  /** With ComBat: the model, the batch, and how many voxels were corrected. */
+  harmonized: { model: string; batch: string; corrected: number } | null;
   /** One line per reason voxels were left unscored, then one per clamped covariate. */
   notices: string[];
   /** The z-map on the map's own grid, .nii.gz bytes. */
@@ -31,7 +34,10 @@ export function zmapDescription(family: string, marker: Marker, covariates: Cova
 /** The probCSF and probWM maps in store voxel order; throws when one is missing or off the grid. */
 export function tissueOnGrid(grid: ModelStore["grid"], maps: Partial<Record<TissueCovariate, SubjectMap>>): Record<TissueCovariate, Float64Array>;
 
-/** Throws GridMismatchError when a map is not on the store's grid, and NothingScoredError when no voxel could be scored. */
+/**
+ * Throws GridMismatchError when a map is not on the store's grid, CombatBatchError when the ComBat
+ * model does not know the batch, and NothingScoredError when no voxel could be scored.
+ */
 export function scoreMap(options: {
   store: ModelStore;
   map: SubjectMap;
@@ -41,6 +47,8 @@ export function scoreMap(options: {
   tissue: Record<TissueCovariate, Float64Array>;
   /** The map FIELD_OF_VIEW names for this marker (FA for ISOVF); required for such a marker. */
   fieldOfView?: SubjectMap;
+  /** Harmonize the map with the marker's ComBat model at the scan's batch first, and score it at combatLevels. */
+  combat?: { model: CombatModel; batch: string };
   signal?: AbortSignal;
   onStatus?: (message: string) => void;
   /** 0–1 while the marker is scored. */

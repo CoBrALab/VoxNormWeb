@@ -9,7 +9,8 @@ The science of the VoxNormWeb web app: it reads the model store, computes the fl
 | `src/model-store/` | Opens an nmzarr store (format 0.3) from a URL, a folder or any zarrita store, checks its model design and layout, and streams one marker's voxel models in blocks. `design.js` also picks the levels a subject is scored at |
 | `src/predictor/kernel.js` | The float64 z-score kernel: VoxNorm's BLR prediction for its SynthSeg design (age, log probCSF, log probWM), with every covariate clamped to the training range |
 | `src/subject-image/` | Reads a map, matches it to the store grid through the affines, and writes the z-map and out-of-range NIfTIs |
-| `src/score.js` | Scores one map against one marker's models. The web app and the command line both call it |
+| `src/combat/` | Reads a site's ComBat model (`voxnorm combat --mode fit`'s `<marker>.npz`) and harmonizes a map with it, as `voxnorm combat --mode apply` does |
+| `src/score.js` | Scores one map against one marker's models, after ComBat when a model is given. The web app and the command line both call it |
 | `src/node.js` | Node only: a store in a local folder, maps and z-maps as files, `self-check` |
 | `src/synthetic-store.js` | A small store with random parameters and maps on its grid, for `self-check` and the tests |
 | `bin/voxnormweb.js` | The command line |
@@ -60,6 +61,7 @@ pnpm --filter @neurodesk/voxnormweb test
 The tests need no data:
 
 - They check the kernel against VoxNorm's own fits to simulated data, in `test/reference/synthetic-pcn.json`, made by `validation/make_synthetic_reference.py`. Its voxels use every covariate subset, and its cases include ages and probabilities outside the training range.
+- They check the ComBat correction against VoxNorm's own `apply_correction`, value for value, in `test/reference/combat/`: a model written by VoxNorm's `save_model` and the scans it corrected, made by `validation/make_combat_reference.py`.
 - They check the store reader and the image I/O on a generated store.
 - They run the command line end to end on a generated store, and compare each z-map with the kernel voxel by voxel.
 

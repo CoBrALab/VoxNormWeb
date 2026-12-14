@@ -35,3 +35,11 @@ export function syntheticTissue(model: SyntheticModel, seed?: number, layout?: "
 export function storeVoxelAt(model: SyntheticModel, mm: readonly [number, number, number]): number;
 /** The store's models of one marker as the store reader gives them, in one block. */
 export function syntheticParams(model: SyntheticModel, marker: Marker): MarkerModel;
+/** One .npy array (format 1.0, C order): "<f8", "|b1" or "<U<n>". */
+export function npyBytes(data: ArrayLike<number> | readonly string[], shape: readonly number[], dtype: string): Uint8Array;
+/** An .npz archive, deflated as np.savez_compressed writes it. */
+export function npzBytes(arrays: Record<string, { data: ArrayLike<number> | readonly string[]; shape: readonly number[]; dtype: string }>): Uint8Array;
+/** A ComBat model (<marker>.npz) of one marker on the model's grid, with random batch effects. */
+export function syntheticCombatModel(model: SyntheticModel, marker: Marker, options?: { batches?: string[]; seed?: number; format?: number; metaMarker?: string }): Uint8Array;
+/** Write <marker>.npz for each marker into `dir`; returns the folder. */
+export function writeSyntheticCombat(dir: string, model: SyntheticModel, markers: readonly Marker[], options?: { batches?: string[]; seed?: number; format?: number; metaMarker?: string }): Promise<string>;

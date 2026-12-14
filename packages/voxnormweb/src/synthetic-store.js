@@ -7,6 +7,7 @@
 // is tested separately (validation/make_synthetic_reference.py).
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { zipSync } from "fflate";
 
 /** A float32 NIfTI-1 image in memory. dims [nx, ny, nz]; affine 4 rows; data indexed x-fastest. */
 export function makeNifti(dims, affine, data, { voxOffset = 352 } = {}) {
@@ -448,4 +449,85 @@ export function syntheticParams(model, marker) {
       yield block;
     },
   };
+}
+
+/**
+ * One .npy array (format 1.0, C order): dtype "<f8" (numbers), "|b1"
+ * (booleans as 0/1) or "<U<n>" (strings, n characters).
+ */
+export function npyBytes(data, shape, dtype) {
+  const dict = `{'descr': '${dtype}', 'fortran_order': False, 'shape': (${shape.join(", ")}${shape.length === 1 ? "," : ""}), }`;
+  // NumPy pads the header with spaces and a newline to a multiple of 64 bytes.
+  const length = Math.ceil((10 + dict.length + 1) / 64) * 64 - 10;
+  const header = dict.padEnd(length - 1, " ") + "\n";
+  let body;
+  if (dtype === "<f8") body = new Uint8Array(Float64Array.from(data).buffer);
+  else if (dtype === "|b1") body = Uint8Array.from(data, (v) => (v ? 1 : 0));
+  else {
+    const width = Number(/^<U(\d+)$/.exec(dtype)[1]);
+    const chars = new Uint32Array(data.length * width);
+    data.forEach((text, i) => [...text].forEach((c, k) => (chars[i * width + k] = c.codePointAt(0))));
+    body = new Uint8Array(chars.buffer);
+  }
+  const bytes = new Uint8Array(10 + length + body.length);
+  bytes.set([0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59, 1, 0, length & 0xff, length >> 8]);
+  bytes.set(new TextEncoder().encode(header), 10);
+  bytes.set(body, 10 + length);
+  return bytes;
+}
+
+/** An .npz archive, deflated as np.savez_compressed writes it: { name: { data, shape, dtype } }. */
+export function npzBytes(arrays) {
+  return zipSync(Object.fromEntries(Object.entries(arrays).map(([name, { data, shape, dtype }]) => [`${name}.npy`, npyBytes(data, shape, dtype)])), { level: 6 });
+}
+
+/**
+ * A ComBat model of one marker on the model's grid, as `voxnorm combat
+ * --mode fit` writes <marker>.npz, with RANDOM batch effects: the prior is
+ * centred on the store's own output scale, and about a tenth of the voxels
+ * are left out (valid_voxels false). `format` and `metaMarker` can be set
+ * wrong to test the checks.
+ */
+export function syntheticCombatModel(model, marker, { batches = ["siteA", "siteB"], seed = 31, format = 1, metaMarker = marker } = {}) {
+  const rng = random(seed);
+  const n = model.nVox;
+  const p = model.params[marker];
+  const grandMean = new Float64Array(n);
+  const sigma = new Float64Array(n);
+  const betaBio = new Float64Array(2 * n);
+  const valid = new Uint8Array(n);
+  const gamma = new Float64Array(batches.length * n);
+  const delta = new Float64Array(batches.length * n);
+  for (let v = 0; v < n; v++) {
+    const [m, s] = p?.hasModel[v] ? [p.outscaler[4 * v], p.outscaler[4 * v + 1]] : [0.45, 0.12];
+    grandMean[v] = m;
+    sigma[v] = s;
+    betaBio[v] = -0.002 * s * rng.uniform();
+    betaBio[n + v] = 0.1 * s * rng.normal();
+    valid[v] = rng.uniform() < 0.9 ? 1 : 0;
+    for (let b = 0; b < batches.length; b++) {
+      gamma[b * n + v] = valid[v] ? 0.5 * rng.normal() : Number.NaN;
+      delta[b * n + v] = valid[v] ? 0.7 + 0.6 * rng.uniform() : Number.NaN;
+    }
+  }
+  const width = Math.max(1, ...batches.map((b) => b.length));
+  const meta = JSON.stringify({ format, marker: metaMarker, batches, bio_names: ["age", "sex"], n_voxels: n, created: "2026-12-14T00:00:00" });
+  return npzBytes({
+    meta: { data: [meta], shape: [], dtype: `<U${meta.length}` },
+    batches: { data: batches, shape: [batches.length], dtype: `<U${width}` },
+    gamma_star: { data: gamma, shape: [batches.length, n], dtype: "<f8" },
+    delta_star: { data: delta, shape: [batches.length, n], dtype: "<f8" },
+    valid_voxels: { data: valid, shape: [n], dtype: "|b1" },
+    grand_mean: { data: grandMean, shape: [n], dtype: "<f8" },
+    beta_bio: { data: betaBio, shape: [2, n], dtype: "<f8" },
+    sigma: { data: sigma, shape: [n], dtype: "<f8" },
+    prior_valid: { data: Uint8Array.from(valid), shape: [n], dtype: "|b1" },
+  });
+}
+
+/** Write a ComBat model folder: <marker>.npz for each marker; returns the folder. */
+export async function writeSyntheticCombat(dir, model, markers, options) {
+  await mkdir(dir, { recursive: true });
+  for (const marker of markers) await writeFile(join(dir, `${marker}.npz`), syntheticCombatModel(model, marker, options));
+  return dir;
 }
