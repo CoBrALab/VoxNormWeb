@@ -5,4 +5,5 @@ export * from "./model-store/directory-store.js";
 export * from "./model-store/design.js";
 export * from "./predictor/kernel.js";
 export * from "./subject-image/index.js";
+export * from "./combat/index.js";
 export * from "./score.js";

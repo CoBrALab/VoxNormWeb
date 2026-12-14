@@ -33,7 +33,7 @@ What the voxel models condition on: the subject's age, and at each voxel the log
 _Avoid_: demographics, metadata
 
 **Batch effect**:
-A grouping the models fit an offset for: sex, scanner and sequence. A subject is scored at their sex and at the store's most common scanner and sequence (apply mode), so site effects are not removed.
+A grouping the models fit an offset for: sex, scanner and sequence. A subject is scored at their sex and at the store's most common scanner and sequence (apply mode), so site effects are not removed unless ComBat models are given. With them, a subject is scored at Scanner=Other where the store has that level, as VoxNorm's `normative --combat` does.
 _Avoid_: site correction, harmonisation
 
 ## Models
@@ -50,6 +50,14 @@ _Avoid_: regression, fit, BLR (alone)
 A voxel of UKB space for which the store holds a voxel model of the marker in question.
 _Avoid_: valid voxel, in-mask voxel
 
+**ComBat model**:
+A site's correction for one marker, fitted by VoxNorm's `combat --mode fit` and saved as `<marker>.npz`: per voxel, the UK Biobank prior (grand mean, age and sex effects, scale) and each batch's location and scale (gamma*, delta*). Optional; the user supplies it, as they supply the store.
+_Avoid_: harmonisation model, ComBat prior (the prior is only part of it)
+
+**Batch**:
+The site or protocol a scan belongs to in a ComBat model, named as when the model was fitted. Not a batch effect of the store.
+_Avoid_: site (alone), scanner
+
 **Training range**:
 The span of each covariate a voxel model was fitted on. A value outside it is clamped: scored at the range's nearest end, never extrapolated.
 _Avoid_: covariate range, support
@@ -63,6 +71,10 @@ _Avoid_: deviation, deviation score, centile
 **Z-map**:
 The image of z-scores for one map, zero wherever the voxel is not modelled, the map has no value, or either tissue probability has no finite log. An ISOVF z-map is also zero wherever FA is zero or not a number (outside the diffusion field of view).
 _Avoid_: deviation map, result
+
+**Harmonized map**:
+A map after its marker's ComBat model removed the batch's location and scale (VoxNorm step 3, apply mode); its z-map is computed from it. It is not an output.
+_Avoid_: corrected map, ComBat map
 
 **Out-of-range mask**:
 For one marker, which covariates were clamped at each scored voxel: 1 age, 2 CSF, 4 WM, summed.
