@@ -59,6 +59,17 @@ test("harmonize leaves left-out voxels and missing values alone, and does not ch
   assert.equal(result.corrected, y.length - missing - left);
 });
 
+test("a voxel whose correction is not a finite number is not counted as corrected", async () => {
+  const model = await referenceModel();
+  const scan = reference.scans[0];
+  const v = model.valid.findIndex((valid, i) => valid && scan.y[i] !== 0);
+  model.sigma[v] = 0;
+  const before = harmonize(await referenceModel(), Float64Array.from(scan.y), { batch: scan.batch, covariates: scan });
+  const result = harmonize(model, Float64Array.from(scan.y), { batch: scan.batch, covariates: scan });
+  assert.ok(!Number.isFinite(result.y[v]));
+  assert.equal(result.corrected, before.corrected - 1);
+});
+
 test("a batch the model was not fit on is refused", async () => {
   const model = await referenceModel();
   assert.throws(() => harmonize(model, new Float64Array(model.nVox), { batch: "siteZ", covariates: { age: 60, sex: "male" } }), (error) => error instanceof CombatBatchError && /siteA, siteB, site_C_long, not siteZ/.test(error.message));

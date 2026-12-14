@@ -182,7 +182,8 @@ export function harmonize(model, y, { batch, covariates }) {
     const g = gammaStar[b * n + v];
     const d = deltaStar[b * n + v];
     out[v] = Math.fround((((value - stand) / s) - (Number.isNaN(g) ? 0 : g)) / (Number.isNaN(d) ? 1 : d) * s + stand);
-    corrected++;
+    // A zero sigma or delta* gives NaN or Infinity: the kernel drops that voxel as missing, so it is not corrected.
+    if (Number.isFinite(out[v])) corrected++;
   }
   return { y: out, corrected };
 }

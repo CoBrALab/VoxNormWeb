@@ -555,7 +555,8 @@ function setCombat(set: CombatSet | null) {
   select.replaceChildren(new Option("Choose…", ""), ...batches.map((b) => new Option(b, b)), ...kept);
   select.value = chosenBatch;
   $("combatBatchField").hidden = !set;
-  $("clearCombatButton").hidden = !set && !combatFailed;
+  // Shown while loading too: removing the models cancels a slow read.
+  $("clearCombatButton").hidden = !set && !combatFailed && !combatLoading;
   $("combatInfo").hidden = !set;
   $("combatInfo").textContent = set ? `${set.label} · ${Object.keys(set.models).join(", ")}` : "";
   updateCombatNote();
@@ -606,8 +607,8 @@ async function loadCombat(label: string, read: (marker: Marker) => Promise<Uint8
   if (running) throw new Error("Wait for the current run to finish, or cancel it.");
   const generation = ++combatGeneration;
   combatFailed = false;
-  setCombat(null);
   combatLoading = true;
+  setCombat(null);
   refreshActions();
   showStatus(`Reading the ComBat models in ${label}…`);
   try {
@@ -629,6 +630,8 @@ async function loadCombat(label: string, read: (marker: Marker) => Promise<Uint8
   } catch (error) {
     if (generation === combatGeneration) {
       combatFailed = true;
+      // Entering the same URL again retries it.
+      combatUrlInUse = null;
       $("clearCombatButton").hidden = false;
       throw new Error(`${(error as Error).message} · fix the ComBat models or remove them to score without ComBat`, { cause: error });
     }
@@ -652,7 +655,8 @@ function useCombatFolder(files: File[]) {
   });
 }
 
-/** Use the ComBat models at a URL (<url>/<marker>.npz; a 404 means no model for that marker). */
+/** Use the ComBat models at a URL (<url>/<marker>.npz; a 404, 403 or 410 means no model for that marker:
+ * S3 and CloudFront answer 403 for a missing file when listing is not allowed). */
 function useCombatUrl(url: string) {
   const base = url.replace(/\/+$/, "");
   ($("combatUrl") as HTMLInputElement).value = url;
@@ -665,7 +669,7 @@ function useCombatUrl(url: string) {
     } catch (error) {
       throw new Error(`${address}: ${(error as Error).message} (is the server reachable, and does it allow CORS?)`, { cause: error });
     }
-    if (response.status === 404) return null;
+    if ([403, 404, 410].includes(response.status)) return null;
     if (!response.ok) throw new Error(`${address}: HTTP ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
   });
@@ -685,6 +689,9 @@ interface RawContext {
 }
 
 async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Promise<RunResult> {
+  // ComBat is optional, but models that were chosen must be read before scoring, never skipped.
+  if (combatLoading) throw new Error("Wait for the ComBat models to be read, or remove them to score without ComBat");
+  if (combatFailed) throw new Error("The ComBat models failed to load: fix them, or remove them to score without ComBat");
   const modelStore = await ensureStore();
   signal.throwIfAborted();
   const chosen = markerInputs();
