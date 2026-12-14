@@ -1,5 +1,5 @@
 // The whole app on a real subject: upload the maps and tissue maps, enter the
-// covariates, download the z-maps and compare them with nm_pipeline's own
+// covariates, download the z-maps and compare them with VoxNorm's own
 // apply-ukb z-maps for that session (packages/voxnormweb/validation/
 // applyukb_reference.sh). Local data only; skipped unless NMZARR_STORE and
 // VOXNORMWEB_E2E_DIR are set.
@@ -22,7 +22,7 @@ test.describe("whole subject", () => {
   test.beforeAll(async () => { server = await serveStore(STORE); });
   test.afterAll(() => server?.close());
 
-  test("every z-map matches nm_pipeline's apply-ukb z-map", async ({ page }, testInfo) => {
+  test("every z-map matches VoxNorm's apply-ukb z-map", async ({ page }, testInfo) => {
     test.setTimeout(600000);
     const [session] = referenceSessions(DIR);
     expect(session, `a finished session in ${DIR}`).toBeTruthy();

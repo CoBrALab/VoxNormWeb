@@ -10,7 +10,7 @@ and set DEFAULT_STORE_URL in apps/voxnormweb/src/config.ts to the same URL.
 The store derives from UK Biobank data: publish only once
 redistribution is cleared.
 
-Usage (any Python with zarr 3, such as nm_pipeline's step-4 environment):
+Usage (any Python with zarr 3, such as VoxNorm's step-4 environment):
   python -I packages/voxnormweb/scripts/prepare_store_release.py --store STORE --out OUT [--base-url URL]
 """
 

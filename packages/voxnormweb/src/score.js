@@ -32,7 +32,7 @@ export function tissueOnGrid(grid, maps) {
 
 /**
  * Score one map. `tissue` is tissueOnGrid's result. The subject is scored at
- * their sex and, for every other batch effect, at the level nm_pipeline's
+ * their sex and, for every other batch effect, at the level VoxNorm's
  * --mode apply would use for a site the store does not know (applyLevels).
  * A marker in FIELD_OF_VIEW (ISOVF) also needs `fieldOfView`, the named map of
  * the same session (FA), and is missing where that map is 0 or not a

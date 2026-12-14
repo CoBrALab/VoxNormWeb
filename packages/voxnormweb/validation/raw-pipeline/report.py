@@ -1,4 +1,4 @@
-"""Cohort summary of raw-pipeline runs: per marker and route, z agreement with nm_pipeline (r, median
+"""Cohort summary of raw-pipeline runs: per marker and route, z agreement with VoxNorm (r, median
 |dz| and mean dz, the bias), map-level r, and step runtimes. usage: report.py <runs dir> <cohort inputs.tsv>"""
 import glob
 import json

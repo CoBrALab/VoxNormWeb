@@ -64,7 +64,7 @@ function urls() {
 /**
  * Settings for testing only, from the page URL: ?synthsegVoxelSize=1.5 runs SynthSeg at a coarser
  * voxel size, for devices whose GPU buffers are too small at 1 mm (software WebGPU on a cluster).
- * The tissue maps then differ from nm_pipeline's, so the app never sets it itself.
+ * The tissue maps then differ from VoxNorm's, so the app never sets it itself.
  * ?keepIntermediate returns every intermediate, which the page saves for comparison with Node.
  */
 function testSettings() {

@@ -1,15 +1,15 @@
 #!/bin/bash
-# Scores one raw-pipeline run and nm_pipeline's own UKB maps for the same session with the
-# same CLI (tier 1 showed the CLI reproduces nm_pipeline's z exactly), then compares them.
-#   score.sh <run dir> <nm_pipeline session results dir> <nm_pipeline dwi dir> <age> <female|male>
-# NMZARR_STORE points at the nmzarr 0.3 store; NM_PIPELINE at the nm_pipeline checkout (default:
+# Scores one raw-pipeline run and VoxNorm's own UKB maps for the same session with the
+# same CLI (tier 1 showed the CLI reproduces VoxNorm's z exactly), then compares them.
+#   score.sh <run dir> <VoxNorm session results dir> <VoxNorm dwi dir> <age> <female|male>
+# NMZARR_STORE points at the nmzarr 0.3 store; VOXNORM at the VoxNorm checkout (default:
 # next to this repository), or NM_PYTHON at its env/.venv Python. Markers whose map is missing on
 # either side (NODDI on a single-shell series) are left out of both.
 set -euo pipefail
 run=$1 nm=$2 dwi=$3 age=$4 sex=$5
 here=$(cd "$(dirname "$0")" && pwd)
-# nm_pipeline checkout (NM_PIPELINE, else next to this repository) and its Python environment.
-python=${NM_PYTHON:-${NM_PIPELINE:-${here}/../../../../../nm_pipeline}/env/.venv/bin/python}
+# VoxNorm checkout (VOXNORM, else next to this repository) and its Python environment.
+python=${NM_PYTHON:-${VOXNORM:-${here}/../../../../../VoxNorm}/env/.venv/bin/python}
 cli=(node "${here}/../../bin/voxnormweb.js" --store "${NMZARR_STORE:?set NMZARR_STORE}" --age "${age}" --sex "${sex}")
 u=${nm}/anat/maps_ukb_space
 declare -A ref_stub=([FA]=dti_FA [MD]=dti_MD [ICVF]=noddi_ICVF [ISOVF]=noddi_ISOVF [OD]=noddi_OD)

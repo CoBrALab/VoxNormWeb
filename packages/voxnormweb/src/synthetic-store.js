@@ -1,6 +1,6 @@
 // A small nmzarr store (format 0.3) with RANDOM parameters, and maps on its
 // grid, for whatever needs a whole store without data: the command line's
-// self-check, browser e2e, the desktop workflow. Its design is nm_pipeline's
+// self-check, browser e2e, the desktop workflow. Its design is VoxNorm's
 // SynthSeg family: per-voxel covariate sets (Age with any of log probCSF and
 // log probWM), batch effects Sex, Scanner and Sequence, rows padded to D = 25.
 // Nothing here comes from a fitted model; scientific parity with PCNtoolkit
@@ -50,7 +50,7 @@ const N_BASIS = KNOTS - DEGREE - 1;
 export const SYNTHETIC_COVARIATES = ["Age", "probCSF", "probWM"];
 const BE_DIMS = ["Sex", "Scanner", "Sequence"];
 const LEVELS = { Sex: ["0", "1"], Scanner: ["cheadle", "newcastle", "reading"], Sequence: ["UKB"] };
-// Sorted by name, then level, as nm_pipeline's converter orders them.
+// Sorted by name, then level, as VoxNorm's converter orders them.
 export const SYNTHETIC_LEVEL_COLUMNS = ["Scanner=cheadle", "Scanner=newcastle", "Scanner=reading", "Sequence=UKB", "Sex=0", "Sex=1"];
 const COV_SETS = [[0, 1, 2], [0, 1], [0, 2], [0]];
 const DIMS = { D: 3 * N_BASIS + 1 + SYNTHETIC_LEVEL_COLUMNS.length, n_hyp: 7, n_gamma: 2, n_knots: KNOTS, n_cov: 3, n_be_levels: SYNTHETIC_LEVEL_COLUMNS.length };
@@ -77,7 +77,7 @@ function cubicBasis(knots, x) {
 }
 
 /**
- * Random voxel models on a small grid, shaped like nm_pipeline's SynthSeg
+ * Random voxel models on a small grid, shaped like VoxNorm's SynthSeg
  * family. The posterior precision A is built from a collinear training
  * design, so it is ill-conditioned the way real stores are. A few voxels were
  * never trained on Scanner=reading (be_map −1), as in real stores.

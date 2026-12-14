@@ -1,6 +1,6 @@
 import type { Marker, MarkerBlock, MarkerModel, TissueCovariate } from "./model.js";
 
-/** A model with random parameters on a small grid, shaped like nm_pipeline's SynthSeg design (not fitted to anything). */
+/** A model with random parameters on a small grid, shaped like VoxNorm's SynthSeg design (not fitted to anything). */
 export interface SyntheticModel {
   shape: [number, number, number];
   mask: Uint8Array;

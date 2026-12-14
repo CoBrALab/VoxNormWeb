@@ -5,7 +5,7 @@ test/fixtures/predict-<MARKER>.json (in this package):
 
   - the voxel's store row, exactly as the browser reads it, and
   - cases (raw age, tissue probabilities, levels, y) with the z-score
-    nm_pipeline computes for them: n01_store rebuilds the voxel's
+    VoxNorm computes for them: n01_store rebuilds the voxel's
     NormativeModel from its row (docs + model_from_docs, the reader
     --mode apply uses) and n01_blr.predict scores the rows after n01's
     log and clamp.
@@ -24,7 +24,7 @@ DATA: only the cases are synthetic. The parameters derive from UK Biobank,
 which is not cleared for redistribution. The output directory is gitignored:
 never commit it.
 
-Usage, with nm_pipeline's env/.venv:
+Usage, with VoxNorm's env/.venv:
   python -I packages/voxnormweb/validation/make_fixtures.py \\
     --store /scratch/parent41/voxel_nm/Analyses/norm_models_BLR_synthseg/results/models_v03.zarr
 """
@@ -194,13 +194,13 @@ def score(model, cases):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--store", type=Path, required=True)
-    ap.add_argument("--nm-pipeline", default=None)
+    ap.add_argument("--voxnorm", default=None)
     ap.add_argument("--out", type=Path, default=HERE.parent / "test/fixtures")
     ap.add_argument("--per-marker", type=int, default=40)
     ap.add_argument("--seed", type=int, default=20261208)
     ap.add_argument("--markers", nargs="*", default=["FA", "MD", "ICVF", "ISOVF", "OD"])
     args = ap.parse_args()
-    nm03.use_nm_pipeline(args.nm_pipeline)
+    nm03.use_voxnorm(args.voxnorm)
     import n01_store
 
     root = zarr.open_group(str(args.store), mode="r")
@@ -247,7 +247,7 @@ def main():
                 "store_family": attrs["family"],
                 "nmzarr_format_version": attrs["nmzarr_format_version"],
                 "mask_sha256": attrs.get("mask_sha256"),
-                "oracle": "nm_pipeline n01_store.docs + model_from_docs, n01_blr.predict",
+                "oracle": "VoxNorm n01_store.docs + model_from_docs, n01_blr.predict",
                 "seed": args.seed,
             },
             "marker": marker,

@@ -1,4 +1,4 @@
-// Tier 1: whole-brain z-maps against nm_pipeline itself. For each session
+// Tier 1: whole-brain z-maps against VoxNorm itself. For each session
 // validation/applyukb_reference.sh scored with --mode apply against the UK
 // Biobank store, the same template-space maps (step 1's, unmasked) go
 // through scoreMap, and the z-maps must match n02's. Local data only; skipped
@@ -33,7 +33,7 @@ test("reference sessions are present", { skip }, () => {
 });
 
 for (const session of sessions) {
-  test(`${session.id} ${session.tp}: z-maps match nm_pipeline apply-ukb`, { timeout: 900000 }, async (t) => {
+  test(`${session.id} ${session.tp}: z-maps match VoxNorm apply-ukb`, { timeout: 900000 }, async (t) => {
     const store = await openModelStore({ kind: "directory", handle: folderDirectory(STORE) });
     const maps = await session.inputs();
     const tissue = tissueOnGrid(store.grid, maps);

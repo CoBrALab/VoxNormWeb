@@ -26,7 +26,7 @@ A name that also names a tissue probability (space-FA_label-WM_probseg) needs
 is a number other than 0.
 
 The person is scored at the UK Biobank site and sequence the models know best
-(nm_pipeline's --mode apply for an unknown site), so site effects are not
+(VoxNorm's --mode apply for an unknown site), so site effects are not
 removed. Age and tissue values outside a voxel's training range are scored at
 the range's nearest end, never extrapolated.
 

@@ -1,8 +1,8 @@
 {
  "source": {
   "data": "simulated; no UK Biobank or subject data",
-  "oracle": "nm_pipeline src/normative/n01_blr.predict on models the PCNtoolkit fork fitted to the simulated data; rows written by n01_store.record_from_model + pad_records",
-  "nm_pipeline_commit": "7c50ff9f14a751273012cf71e4f9d66d632b5258",
+  "oracle": "VoxNorm src/normative/n01_blr.predict on models the PCNtoolkit fork fitted to the simulated data; rows written by n01_store.record_from_model + pad_records",
+  "voxnorm_commit": "7c50ff9f14a751273012cf71e4f9d66d632b5258",
   "pcntoolkit": "1.4.0",
   "pcntoolkit_source": "git+https://github.com/gdevenyi/PCNToolkit.git@4219457a92a9313f48482158d329d7ff59edd082",
   "python": "3.12.12",

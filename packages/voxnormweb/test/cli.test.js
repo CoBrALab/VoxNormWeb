@@ -253,7 +253,7 @@ if (process.env.NORMATIVE_E2E_DIR && !process.env.VOXNORMWEB_E2E_DIR) {
 
 const STORE = process.env.NMZARR_STORE;
 const DIR = process.env.VOXNORMWEB_E2E_DIR;
-test("whole brain through the command line matches nm_pipeline's apply-ukb z-maps", { skip: STORE && DIR ? false : "set NMZARR_STORE and VOXNORMWEB_E2E_DIR", timeout: 900000 }, async () => {
+test("whole brain through the command line matches VoxNorm's apply-ukb z-maps", { skip: STORE && DIR ? false : "set NMZARR_STORE and VOXNORMWEB_E2E_DIR", timeout: 900000 }, async () => {
   const [session] = referenceSessions(DIR);
   assert.ok(session, `no finished session in ${DIR}`);
   const out = join(folder, "out-real");

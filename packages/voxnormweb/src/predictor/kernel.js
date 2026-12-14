@@ -1,12 +1,12 @@
 // Float64 z-score kernel (apps/voxnormweb/docs/adr/0003).
 //
 // Reproduces PCNtoolkit 1.4.0 BLR prediction (fork gdevenyi/PCNToolkit@4219457,
-// not released; nm_pipeline src/normative/n01_blr.py) for nm_pipeline's
+// not released; VoxNorm src/normative/n01_blr.py) for VoxNorm's
 // SynthSeg design, nmzarr 0.3. A voxel uses Age and any of log probCSF and
 // log probWM (cov_used); with x_p its covariates in use, in store order:
 //
 //   c_p  = clamp(raw_p, cov_ranges_p)       raw = age, or log(p + 1e-6) for a tissue
-//                                           probability (nm_pipeline --mode apply)
+//                                           probability (VoxNorm --mode apply)
 //   x_p  = (c_p − in_m_p) / in_s_p
 //   Φ    = [B(x_1) … B(x_n), 1, onehot(Sex), onehot(Scanner), …]
 //   Φv   = [x_1 … x_n, 1]
@@ -98,7 +98,7 @@ export const BLOCK = 4096;
  *
  * A voxel is scored when it is modelled, y is finite and nonzero (0 =
  * missing), every covariate of the store is finite, used by the voxel or not
- * (a probability whose log is not is missing; nm_pipeline drops the row), it
+ * (a probability whose log is not is missing; VoxNorm drops the row), it
  * was trained at the subject's levels, and z is finite. Each
  * covariate is clamped into the voxel's training range, never extrapolated;
  * `outside` records which, as covariateBit bits.

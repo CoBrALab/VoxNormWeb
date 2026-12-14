@@ -664,7 +664,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
       ...Object.values(downloads).map((o) => ({ role: "t1", file: o.file })),
     ],
     provenance: {
-      method: "nm_pipeline-blr-apply",
+      method: "voxnorm-blr-apply",
       space: raw ? "native" : "UKB",
       store: modelStore.label,
       family: modelStore.family,

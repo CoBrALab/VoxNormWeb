@@ -1,7 +1,7 @@
 // The one model design the kernel implements (predictor/kernel.js), checked
 // against a marker group's metadata before any parameter is read. A store
 // fitted with a different PCNtoolkit configuration must be refused, not
-// silently mis-scored. The design is nm_pipeline's SynthSeg family
+// silently mis-scored. The design is VoxNorm's SynthSeg family
 // (src/normative/n01_design.py): per voxel a cubic B-spline in each covariate
 // it uses (Age, log probCSF, log probWM), an intercept and one-hot fixed
 // batch effects; heteroskedastic noise linear in every covariate; a
@@ -92,7 +92,7 @@ export function checkDesign(marker, attrs) {
 }
 
 /**
- * The batch levels nm_pipeline's --mode apply scores a new subject at when
+ * The batch levels VoxNorm's --mode apply scores a new subject at when
  * the store knows none of the subject's own (n01_transfer_models.py,
  * relabel_unknown_batch): the subject's sex, and for every other batch
  * effect the level with the most training rows summed over the modelled

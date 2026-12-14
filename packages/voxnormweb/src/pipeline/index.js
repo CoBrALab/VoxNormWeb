@@ -1,8 +1,8 @@
-// Raw DWI + T1 → the UK Biobank-space maps that score.js takes, following nm_pipeline
+// Raw DWI + T1 → the UK Biobank-space maps that score.js takes, following VoxNorm
 // (a01, d01–d05, a02, a03, a05) with the neurodesk tools in place of FSL, ANTs and AMICO.
 // Every tool is injected, so the same steps run in Node (validation) and in browser workers.
 //
-// Known departures from nm_pipeline, kept here so the validation report can cite them:
+// Known departures from VoxNorm, kept here so the validation report can cite them:
 //   - susceptibility field from PyHySCO (reverse-PE b0) or SyN-SDC (T1), not topup or SynB0-DISCO;
 //   - in the browser, SynthSeg on a brain-sized crop (cropForSynthseg; CSF r 0.993–0.999 with mri_synthseg);
 //     tools may also run SynthSeg at a coarser voxel size (synthsegVoxelSizeMm, for testing on devices

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the raw pipeline on one BIDS session in Node and writes every map and intermediate:
 //   node validation/raw-pipeline/run.mjs <bids session dir> <output dir> [reverse|syn|none]
-// Templates come from NM_UKB_TEMPLATES (default: nm_pipeline's templates/UKB next to this repository). The session's
+// Templates come from NM_UKB_TEMPLATES (default: templates/UKB in the VoxNorm checkout, VOXNORM, else next to this repository). The session's
 // *_dir-XX_dwi is the series; a second direction, when present, is the reverse-PE image.
 // UK Biobank-derived templates and subject data: outputs stay local, never committed.
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -16,7 +16,8 @@ if (!session || !output) {
   console.error("usage: run.mjs <bids session dir> <output dir> [reverse|syn|none]");
   process.exit(2);
 }
-const templatesDir = process.env.NM_UKB_TEMPLATES ?? fileURLToPath(new URL("../../../../../nm_pipeline/templates/UKB", import.meta.url));
+const voxnorm = process.env.VOXNORM ?? fileURLToPath(new URL("../../../../../VoxNorm", import.meta.url));
+const templatesDir = process.env.NM_UKB_TEMPLATES ?? join(voxnorm, "templates/UKB");
 
 const fail = (message) => {
   console.error(`run.mjs: ${message}`);

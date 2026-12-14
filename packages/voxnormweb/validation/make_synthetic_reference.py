@@ -1,16 +1,16 @@
 """A committed, data-free reference for the nmzarr 0.3 z-score kernel.
 
 Fits voxel models with the PCNtoolkit fork on SIMULATED data, using the design
-of the UK Biobank SynthSeg models (nm_pipeline n01_design.build_template):
+of the UK Biobank SynthSeg models (VoxNorm n01_design.build_template):
 covariates Age, log(probCSF + 1e-6) and log(probWM + 1e-6), a cubic B-spline
 per covariate, heteroskedastic noise, a SinhArcsinh warp, fixed batch effects
 Sex, Scanner and Sequence. The voxels cycle through the four covariate sets
 the real store has ([Age], [Age, CSF], [Age, WM], all three), and their first
 rows vary so that PCNtoolkit numbers the levels in different orders (be_map).
 
-Each fitted model goes into store rows the way nm_pipeline's converter writes
+Each fitted model goes into store rows the way VoxNorm's converter writes
 them (n01_store.record_from_model + pad_records, padded to the real store's
-D = 25), and each case is scored by nm_pipeline's numpy BLR
+D = 25), and each case is scored by VoxNorm's numpy BLR
 (n01_blr.predict). The script also rebuilds every model from its padded row
 (n01_store.docs + model_from_docs) and checks that it scores the same, so the
 rows are known to hold the whole model.
@@ -25,8 +25,8 @@ Nothing here comes from UK Biobank, so the output is committed. Regenerating
 it in another environment changes the fitted parameters (the L-BFGS-B fit is
 not reproducible across BLAS builds), which does not weaken the test.
 
-Usage, from the repository root, with nm_pipeline's env/.venv:
-  python -I packages/voxnormweb/validation/make_synthetic_reference.py [--nm-pipeline DIR]
+Usage, from the repository root, with VoxNorm's env/.venv:
+  python -I packages/voxnormweb/validation/make_synthetic_reference.py [--voxnorm DIR]
 """
 
 import argparse
@@ -217,7 +217,7 @@ def cases_for(rows, cov_list, rng):
         {"age": 60.0, "probCSF": 0.0, "probWM": 0.0, "sex": "0", "scanner": "reading"}
     )
     # No finite log. PCNtoolkit's predict scores these when the voxel does not
-    # use that covariate, so the oracle gives a z; nm_pipeline (n01
+    # use that covariate, so the oracle gives a z; VoxNorm (n01
     # prepare_voxel_frames, dropna) and the kernel drop the row instead, and
     # test/fixtures.js caseHasTissue expects them unscored.
     cases.append(
@@ -287,7 +287,7 @@ def score_cases(model, rebuilt, cases, cov_list):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--nm-pipeline", default=None)
+    ap.add_argument("--voxnorm", default=None)
     ap.add_argument("--voxels", type=int, default=12)
     ap.add_argument("--subjects", type=int, default=400)
     ap.add_argument("--seed", type=int, default=20261208)
@@ -295,7 +295,7 @@ def main():
         "--out", type=Path, default=HERE.parent / "test/reference/synthetic-pcn.json"
     )
     args = ap.parse_args()
-    nm_root = nm03.use_nm_pipeline(args.nm_pipeline)
+    nm_root = nm03.use_voxnorm(args.voxnorm)
     columns = level_columns()
 
     rng = np.random.default_rng(args.seed)
@@ -335,9 +335,9 @@ def main():
     doc = {
         "source": {
             "data": "simulated; no UK Biobank or subject data",
-            "oracle": "nm_pipeline src/normative/n01_blr.predict on models the PCNtoolkit fork fitted "
+            "oracle": "VoxNorm src/normative/n01_blr.predict on models the PCNtoolkit fork fitted "
             "to the simulated data; rows written by n01_store.record_from_model + pad_records",
-            "nm_pipeline_commit": commit,
+            "voxnorm_commit": commit,
             "pcntoolkit": importlib.metadata.version("pcntoolkit"),
             "pcntoolkit_source": "git+https://github.com/gdevenyi/PCNToolkit.git@4219457a92a9313f48482158d329d7ff59edd082",
             "python": platform.python_version(),

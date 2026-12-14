@@ -1,13 +1,13 @@
-"""Compare one raw-pipeline run with nm_pipeline's outputs for the same session, stage by stage.
+"""Compare one raw-pipeline run with VoxNorm's outputs for the same session, stage by stage.
 
-usage: python -I compare.py <run dir> <nm_pipeline session results dir> <nm_pipeline dwi dir> [<z dir ours> <z dir reference>]
+usage: python -I compare.py <run dir> <VoxNorm session results dir> <VoxNorm dwi dir> [<z dir ours> <z dir reference>]
 
 Prints one row per map: voxels compared, Pearson r, median and 95th percentile |difference|,
 the mean of each (their difference is the bias), and for masks the Dice overlap. Native DWI maps are compared on the DWI grid (both pad the
 same slice), T1-space maps on t1_reorient's grid, UK Biobank maps on the 2 mm template grid.
 The optional z directories hold <M>_zscore.nii.gz (ours, and the reference scored by
-the same CLI from nm_pipeline's own maps_UKB_*). There is no pass/fail threshold: the aim is
-to match nm_pipeline as closely as possible and to know where each difference comes from.
+the same CLI from VoxNorm's own maps_UKB_*). There is no pass/fail threshold: the aim is
+to match VoxNorm as closely as possible and to know where each difference comes from.
 """
 import json
 import os

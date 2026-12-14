@@ -4,23 +4,23 @@ VoxNormWeb scores one person's diffusion microstructure maps against voxelwise n
 
 - **Raw data** (*Raw DWI and T1*, the default): see [Raw data](#raw-data).
 - **Inputs** (*Maps in UK Biobank space*):
-  - FA and MD (DTI), and ICVF, ISOVF and OD (NODDI) maps, any subset (ISOVF needs FA too: it is scored only where FA is a number other than 0), processed as in nm_pipeline and on the UK Biobank 2 mm grid (97×115×97);
+  - FA and MD (DTI), and ICVF, ISOVF and OD (NODDI) maps, any subset (ISOVF needs FA too: it is scored only where FA is a number other than 0), processed as in VoxNorm and on the UK Biobank 2 mm grid (97×115×97);
   - the subject's SynthSeg CSF and white-matter probability maps (`probCSF`, `probWM`) on the same grid, which are required;
   - the subject's age and sex.
-- **Models:** a model store in nmzarr format 0.3 (Zarr v3), such as nm_pipeline's `models_v03.zarr`. Each voxel and marker has a PCNtoolkit 1.4.0 (fork gdevenyi/PCNToolkit@4219457, not released) Bayesian linear regression:
+- **Models:** a model store in nmzarr format 0.3 (Zarr v3), such as VoxNorm's `models_v03.zarr`. Each voxel and marker has a PCNtoolkit 1.4.0 (fork gdevenyi/PCNToolkit@4219457, not released) Bayesian linear regression:
   - a sinh-arcsinh warp and covariate-dependent noise;
   - cubic B-splines in age and, where they improved the fit, in log CSF and log WM probability;
   - sex, scanner and sequence as batch effects.
 
   The app refuses a store fitted with any other design.
-- **Site:** the subject is scored as nm_pipeline's `--mode apply` scores an unknown site: at their sex, and at the store's most common scanner and sequence (for UK Biobank, cheadle and UKB). **Site effects are not removed**; the page says so next to the inputs.
-- **Never extrapolated:** an age or tissue probability outside a voxel's training range is scored at the range's nearest end, as nm_pipeline does. The log says how many voxels this affected.
+- **Site:** the subject is scored as VoxNorm's `--mode apply` scores an unknown site: at their sex, and at the store's most common scanner and sequence (for UK Biobank, cheadle and UKB). **Site effects are not removed**; the page says so next to the inputs.
+- **Never extrapolated:** an age or tissue probability outside a voxel's training range is scored at the range's nearest end, as VoxNorm does. The log says how many voxels this affected.
 - **Output** (maps; for raw data see [Raw data](#raw-data)): on the input's grid:
   - `<MARKER>_zscore.nii.gz`, with NIfTI intent 5 (z-score). Voxels that were not scored are written as 0 ([ADR-0002](docs/adr/0002-missing-voxels-written-as-zero.md)).
   - `<MARKER>_outside_range.nii.gz`, a uint8 mask of the covariates clamped at each voxel (1 age, 2 CSF, 4 WM, summed). It is download only.
 - **Display:** colour saturates at |z| = L, 3 by default (as in the proc_nm figures). The **±|z|** box in the viewer toolbar sets L from 0.5 to 20. **Hide CSF** (on by default) hides the voxels where the subject's CSF probability is above 0.5, the ventricles and the CSF around the brain, for every marker; in raw mode the probability is resampled to the view's grid first. Downloads keep the true values and every scored voxel.
 - **Background (optional):** a T1-weighted or FLAIR image registered to UK Biobank space, at any resolution, shown under the z-map. Over it, each voxel's opacity is min(1, |z|/L), with L the colour limit, so near-normal voxels let the anatomy through; with **From |z|** off (viewer toolbar, top right), the **Overlay** slider sets one opacity for every scored voxel instead. Unscored voxels stay transparent either way. The display is interpolated between the 2 mm voxels; the readout gives each voxel's true z. It is for display only. The app checks that it covers the maps' field of view, not that it is registered.
-- **Compute:** one float64 kernel on the CPU ([ADR-0003](docs/adr/0003-cpu-f64-only-gpu-retired.md)). On real subjects, it reproduces nm_pipeline's own z-maps voxel for voxel.
+- **Compute:** one float64 kernel on the CPU ([ADR-0003](docs/adr/0003-cpu-f64-only-gpu-retired.md)). On real subjects, it reproduces VoxNorm's own z-maps voxel for voxel.
 - **Command line:** [`@neurodesk/voxnormweb`](../../packages/voxnormweb/README.md) holds the store reader, the CPU kernel and the image I/O this app uses. Its `voxnormweb` command line writes the same z-maps from a local store folder.
 
 Terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
@@ -51,12 +51,12 @@ The viewer shows the T1 as soon as it is uploaded. The page runs [`runRawPipelin
 | Registration | greedy: FA → T1 rigid, then T1 + FA → UK Biobank affine and deformable |
 
 - **WebGPU** is needed for SynthSeg. Its largest GPU buffer is 288 bytes per padded voxel, so a whole 1 mm head (about 4 GiB) does not fit: SynthSeg runs on a crop around the brain that keeps its 32-voxel grid and intensity rescale, sized to the device's buffer limit. A brain too large even for that is refused right after SynthStrip.
-- **Templates:** the four UK Biobank templates nm_pipeline registers to ship with the app ([`assets/`](assets/README.md)).
+- **Templates:** the four UK Biobank templates VoxNorm registers to ship with the app ([`assets/`](assets/README.md)).
 - **Time:** about 20 minutes on one ADNI session in headless Chromium without a GPU; the denoising, the fits and the registration take most of it.
 - **Advanced settings** (raw mode only): the susceptibility correction (chosen from the files: PyHySCO with a reverse image, otherwise SyN-SDC) and the threads.
 - **Threads:** **Advanced settings → Threads** sets how many CPU threads preprocessing may use: 8 by default, or all the threads the browser reports if it reports fewer. The steps run one after another, so each threaded tool gets the whole budget within its own limit ([`src/raw/threads.js`](src/raw/threads.js)): SynthStrip (ONNX Runtime); DenoiseImage, which runs in z-slabs with a 16-slice halo, one single-threaded module per slab, and gives the one-thread result ([`src/raw/denoise-slabs.js`](src/raw/denoise-slabs.js)); shoreline (at most 8); the NODDI fit's chunk workers; and greedy (its threaded build, at most 8 threads as upstream's greedy app; one thread runs the single-threaded build). SyN-SDC's registrations use the same threaded greedy, and it takes the T1 already N4-corrected and denoised rather than denoising it again. The DTI fit (one niimath dtifit worker), N4, BET and PyHySCO run on one thread (N4: the pinned ITK-Wasm toolchain builds ITK without threads), as do SyN-SDC's N4 of the mean b0, its field fit and its unwarp; MindGrab's CPU backend (SyN-SDC's EPI mask) sizes its own pool. Every tool but the NODDI workers is WebAssembly with shared memory, which needs cross-origin isolation; without it they run on one thread.
-- **Fidelity:** every step but SynthSeg gives the Node pipeline's output exactly; how the Node pipeline compares with nm_pipeline is in [validation/raw-pipeline](../../packages/voxnormweb/validation/raw-pipeline/README.md).
-- **Testing settings** (page address, never set by the app): `?synthsegVoxelSize=1.5` runs SynthSeg at 1.5 mm for software WebGPU, whose 1 GiB buffers are too small at 1 mm (its tissue maps do not match nm_pipeline's); `?keepIntermediate` downloads every intermediate as one zip.
+- **Fidelity:** every step but SynthSeg gives the Node pipeline's output exactly; how the Node pipeline compares with VoxNorm is in [validation/raw-pipeline](../../packages/voxnormweb/validation/raw-pipeline/README.md).
+- **Testing settings** (page address, never set by the app): `?synthsegVoxelSize=1.5` runs SynthSeg at 1.5 mm for software WebGPU, whose 1 GiB buffers are too small at 1 mm (its tissue maps do not match VoxNorm's); `?keepIntermediate` downloads every intermediate as one zip.
 
 ## Model store
 
@@ -88,4 +88,4 @@ pnpm test:e2e          # Chromium on the built app: smoke + the whole UI on a ge
 The kernel, store and image I/O tests are in the [package](../../packages/voxnormweb/README.md#tests). The browser tests use its generated store, which has **random** parameters but is written like the real one (sharded, blosc), with maps on its grid in RAS, MINC and LAS layouts.
 
 Tests that need real data skip without it:
-- `NMZARR_STORE` points at the real store, and `VOXNORMWEB_E2E_DIR` at the output of `packages/voxnormweb/validation/applyukb_reference.sh` (nm_pipeline's own apply-ukb z-maps, one session at a time). With both, `e2e/app.spec.js` runs a whole session through the UI and compares every z-map with nm_pipeline's.
+- `NMZARR_STORE` points at the real store, and `VOXNORMWEB_E2E_DIR` at the output of `packages/voxnormweb/validation/applyukb_reference.sh` (VoxNorm's own apply-ukb z-maps, one session at a time). With both, `e2e/app.spec.js` runs a whole session through the UI and compares every z-map with VoxNorm's.

@@ -1,4 +1,4 @@
-// ModelStore: open an nmzarr store (format 0.3, nm_pipeline
+// ModelStore: open an nmzarr store (format 0.3, VoxNorm
 // docs/nmzarr/reference/format.md) and stream one marker's voxel models, a
 // block of inner chunks at a time, as typed arrays. Hides zarrita, sharding
 // and codecs, consolidated metadata and where the bytes come from. Caching is

@@ -1,4 +1,4 @@
-# Full environment of nm_pipeline env/.venv_nm (Python 3.12.12), read 2026-12-08.
+# Full environment of VoxNorm env/.venv_nm (Python 3.12.12), read 2026-12-08.
 # Install: python -m pip install -r packages/voxnormweb/validation/requirements-lock.txt
 annotated-types==0.8.0
 arro3-core==0.9.0

@@ -1,4 +1,4 @@
-// Tier-1 reference sessions: nm_pipeline's own apply-ukb z-maps for single
+// Tier-1 reference sessions: VoxNorm's own apply-ukb z-maps for single
 // sessions, written by validation/applyukb_reference.sh into VOXNORMWEB_E2E_DIR:
 //   <dir>/<id>_<tp>/demographics.tsv   one row: id, timepoint, age, sex, ...
 //   <dir>/<id>_<tp>/session/anat/maps_ukb_space/   step 1's maps, the inputs
