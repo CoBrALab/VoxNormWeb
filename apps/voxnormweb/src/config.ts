@@ -1,5 +1,6 @@
 // DOM-independent app configuration (unit-tested under Node). Input
 // interpretation shared with the command line is in @neurodesk/voxnormweb.
+import { covariateBit } from "@neurodesk/voxnormweb";
 
 export const APP = Object.freeze({
   id: "voxnormweb",
@@ -38,6 +39,39 @@ export const CSF_HIDE_THRESHOLD = 0.5;
  */
 export function outsideCsf(valid: ArrayLike<number>, csf: ArrayLike<number>): Uint8Array {
   return Uint8Array.from({ length: valid.length }, (_, v) => (valid[v] && !(csf[v] > CSF_HIDE_THRESHOLD) ? 1 : 0));
+}
+
+/** The kernel's `outside` bits of the tissue covariates (CSF or WM): what the viewer's Clamped mask shows (issue #39). Age is left out. */
+export const TISSUE_CLAMP_BITS = covariateBit("probCSF") | covariateBit("probWM");
+
+/**
+ * The viewer's Clamped mask: 1 where a voxel is `shown` and the kernel clamped its CSF or WM
+ * probability (`outside`, covariateBit bits, in the same voxel order), else 0. Display only.
+ */
+export function tissueClamped(shown: ArrayLike<number>, outside: ArrayLike<number>): Uint8Array {
+  return Uint8Array.from({ length: shown.length }, (_, v) => (shown[v] && outside[v] & TISSUE_CLAMP_BITS ? 1 : 0));
+}
+
+/** The readout's words for a voxel's `outside` bits: which tissue covariates were clamped there, or "" for none. */
+export function clampedText(bits: number): string {
+  const names = [["probCSF", "CSF"], ["probWM", "WM"]].filter(([name]) => bits & covariateBit(name as "probCSF" | "probWM")).map(([, label]) => label);
+  return names.length ? `${names.join(" and ")} clamped` : "";
+}
+
+/**
+ * The clamped bits on a raw run's 2 mm view grid (`header`: nx, ny and its raw affine), for the
+ * Clamped mask: at each scored (`valid`) voxel's centre, the bits `at` gives for that world
+ * position (mm), those of the UKB voxel there as the readout reads them; 0 elsewhere.
+ */
+export function outsideOnView(header: { nx: number; ny: number; affine: ArrayLike<ArrayLike<number>> }, valid: ArrayLike<number>, at: (mm: number[]) => number): Uint8Array {
+  const { nx, ny, affine } = header;
+  const out = new Uint8Array(valid.length);
+  for (let i = 0; i < valid.length; i++) {
+    if (!valid[i]) continue;
+    const p = [i % nx, Math.floor(i / nx) % ny, Math.floor(i / (nx * ny))];
+    out[i] = at([0, 1, 2].map((r) => affine[r][0] * p[0] + affine[r][1] * p[1] + affine[r][2] * p[2] + affine[r][3]));
+  }
+  return out;
 }
 
 /** The default thread budget for raw-data preprocessing (at most what the device reports). */
