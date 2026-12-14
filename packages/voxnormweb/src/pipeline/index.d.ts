@@ -61,6 +61,7 @@ export interface RawTools {
   bet(volume: Volume, fractionalIntensity: number): Promise<Float32Array>;
   /** The field in Hz on the series' grid. */
   fieldFromReverse(options: { image1: Float32Array; image2: Float32Array; dims: number[]; voxel: number[]; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
+  /** SyN-SDC; `t1` is the T1 already N4-corrected and denoised, which it masks and clips without denoising it again. */
   fieldFromT1(options: { dwi: Uint8Array; bval: string; bvec: string; t1: Uint8Array; t1Mask: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   shoreline(options: { files: Record<string, Uint8Array | string>; args: string[] }): Promise<any>;
   fitDti(options: { volume: Volume; bvals: number[]; bvecs: number[][]; mask: Float32Array }): Promise<{ FA: Float32Array; MD: Float32Array }>;

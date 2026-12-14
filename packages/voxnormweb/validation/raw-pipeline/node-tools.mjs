@@ -6,6 +6,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { createGreedyRunner } from "../../src/pipeline/greedy-runner.js";
 import { withoutElapsed } from "../../src/pipeline/index.js";
 import { a01N4Arguments } from "../../src/pipeline/settings.js";
 
@@ -140,9 +141,13 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       }
       if (registration === "ants") await syn.downloadPrior();
       const runtime = await syn.nodeRuntime({ workers: Math.min(threads, 8) });
+      // The T1 comes already N4-corrected and denoised (pipeline index.js): as in the app, SyN-SDC's
+      // anatomical DenoiseImage passes it through, for both registrations, so greedy and ants differ
+      // only in the backend (README, "SyN-SDC's T1").
+      runtime.denoise = async (image) => image;
       // With GREEDY_DIR, run SyN-SDC's greedy calls on that build too (in this thread, one at a time,
       // as the sdc runtime's own threads do), not on the greedy the sdc package resolves.
-      if (greedyDir && registration === "greedy") runtime.greedy = await greedyRunner(greedyDir, greedy);
+      if (greedyDir && registration === "greedy") runtime.greedy = createGreedyRunner(await import(new URL("src/index.js", greedyDir).href), greedy);
       const result = await correctSusceptibility({
         dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration,
         ...(registration === "ants" ? { prior: await syn.readPrior(syn.defaultPriorDirectory()) } : {}),
@@ -165,24 +170,5 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       const maps = await fitVolume({ input: fitInput({ volume, bvals, bvecs }), mask: Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0)), tensorFit: "ols", noddi: true, method: "amico", spawn, workers: threads });
       return { ICVF: maps.noddi.ICVF, ISOVF: maps.noddi.ISOVF, OD: maps.noddi.OD };
     },
-  };
-}
-
-/**
- * runtime.greedy for the sdc pipeline from another greedy package: the methods its Node worker
- * thread maps (sdc's src/syn/node-tool-worker.js), run in this thread on an already loaded `api`.
- */
-async function greedyRunner(greedyDir, api) {
-  const greedy = await import(new URL("src/index.js", greedyDir).href);
-  const methods = {
-    multichannelAffine: greedy.registerMultichannelAffineGreedy,
-    multichannelSvf: greedy.registerMultichannelSvfGreedy,
-    resliceAffine: greedy.resliceAffineGreedy,
-    resliceChain: greedy.resliceChainGreedy,
-  };
-  return async (method, args, { signal } = {}) => {
-    signal?.throwIfAborted();
-    if (!methods[method]) throw new Error(`The greedy package at ${greedyDir} has no SyN-SDC method ${method}.`);
-    return methods[method]({ api, ...args });
   };
 }

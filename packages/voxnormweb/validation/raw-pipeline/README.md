@@ -32,3 +32,18 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 
 Compare against nm_pipeline run directly to UKB (`data/results/test_adni_direct`), not through the ADNI intermediate template, because the app has no intermediate step.
 There are no pass/fail thresholds: the aim is to match nm_pipeline as closely as possible and to know where each remaining difference comes from.
+
+## SyN-SDC's T1
+
+SyN-SDC registers the mean b0 to the T1 that the pipeline has already N4-corrected and denoised (Rician DenoiseImage of the whole head). The sdc package masks and clips that T1 but does not denoise it again. sdcflows, and #36, gave it the N4 T1 and ran a Gaussian DenoiseImage after the mask and clip. Both registration routes (`SDC_REGISTRATION=greedy` and `ants`) use the pipeline's T1, so a comparison between them isolates the registration backend.
+
+Measured on the 9 sessions without a reverse image (2026-12-13; greedy route, the rest of the pipeline identical), the pipeline's T1 against #36's:
+
+| | Median | Range |
+|---|---|---|
+| Field r between the two | 0.985 | 0.962 to 0.993 |
+| z r against test_adni_direct, change (FA, MD, ICVF, ISOVF, OD) | +0.000 to +0.002 | −0.009 to +0.007 |
+
+The field changes a little; agreement with nm_pipeline does not. The median z r against test_adni_direct is 0.59 to 0.66 per marker with either T1.
+
+The greedy calls of a run (SyN-SDC, then the T1 and FA registrations) share one WebAssembly instance in the browser. In Node with `GREEDY_DIR` they do too, and its heap peaked at 1374 MiB in all 9 sessions, under the threaded build's 2 GiB cap. The T1 registration to UKB sets that peak; SyN-SDC reaches 723 MiB.

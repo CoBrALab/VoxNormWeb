@@ -385,6 +385,25 @@ test("cropForSynthseg pads the percentiles in float32 and never over brain voxel
   assert.ok(atHigh >= Math.ceil(0.005 * (crop.data.length - 1)) + 2, "enough voxels at the 99.5th percentile");
 });
 
+test("SyN-SDC gets the T1 after N4 and the Rician denoise, not the N4 T1 alone", async () => {
+  const { inputs, templates, tools } = mockRun({ correction: "syn" });
+  const { denoise, fieldFromT1 } = tools;
+  // The T1's Rician denoise marks its output: every voxel becomes 7.
+  tools.denoise = async (image, options) => {
+    if (options?.noiseModel !== "Rician") return denoise(image, options);
+    const volume = await readVolume(image);
+    return writeNifti({ ...volume, data: new Float32Array(volume.data.length).fill(7) });
+  };
+  let t1 = null;
+  tools.fieldFromT1 = async (options) => {
+    t1 = await readVolume(options.t1);
+    return fieldFromT1(options);
+  };
+  await runRawPipeline({ inputs, templates, tools });
+  assert.ok(t1, "fieldFromT1 ran");
+  assert.ok(t1.data.every((v) => v === 7), "fieldFromT1's T1 is the denoised one");
+});
+
 test("runRawPipeline uses one fixed readout time for the field and for eddy's acqp", async () => {
   const { inputs, templates, tools } = mockRun({ correction: "syn" });
   let fieldReadout = null;

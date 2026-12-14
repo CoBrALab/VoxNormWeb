@@ -28,7 +28,8 @@ import { loadNoddi } from "@neurodesk/noddi";
 import noddiWasm from "@neurodesk/noddi/wasm?url";
 import { fitVolume } from "@neurodesk/noddi/fit-pool";
 import * as greedySingle from "@neurodesk/greedy/wasm-single";
-import { loadGreedy } from "@neurodesk/greedy";
+import * as greedyModule from "@neurodesk/greedy";
+import { createGreedyRunner } from "@neurodesk/voxnormweb/pipeline/greedy-runner";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
 import { readVolume, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
@@ -69,7 +70,7 @@ async function synthsegMaxVoxels() {
 
 /**
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, bet, mindgrab, fitWorker,
- *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, greedyWorker, fieldFit } absolute URLs
+ *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
  * @param onLog a line for the technical log
  * @param onProgress a line of a tool's progress (shoreline, SyN-SDC), for the status bar only
@@ -83,7 +84,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
   // The threaded build's thread pool lives as long as this worker; one thread runs the
   // single-threaded build, which gives the same bytes (greedy's reductions do not depend on threads).
   const greedy = plan.greedy > 1
-    ? await loadGreedy(urls.greedyThreads, plan.greedy)
+    ? await greedyModule.loadGreedy(urls.greedyThreads, plan.greedy)
     : await greedySingle.default().then(() => greedySingle);
   const { default: createN4Module } = await import(/* @vite-ignore */ urls.n4Module);
   const n4 = await createN4({ createModule: createN4Module, buildArguments: a01N4Arguments, onLog });
@@ -167,20 +168,31 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       return Float32Array.from(out.field);
     },
     // SyN-SDC with the T1; the field in Hz on the series' grid. The EPI mask is MindGrab's, as in Node.
-    // Greedy runs the registrations (@neurodesk/sdc's registration: "greedy", webapps#1058): about
-    // 4 min against 40-60 min for ANTs, with no distortion prior. Each greedy call is one
-    // single-threaded worker. browserRuntime still asks for the ANTs worker URL, which greedy leaves unused.
+    // Greedy runs the registrations (@neurodesk/sdc's registration: "greedy", webapps#1058), with no
+    // distortion prior. Two of browserRuntime's hooks are replaced:
+    // - greedy: browserRuntime runs each call in a single-threaded worker; here the calls run in this
+    //   worker on the `greedy` above, as the T1-to-UKB registrations do: the threaded build with
+    //   plan.greedy threads, or the single-threaded build when plan.greedy is 1. Both give the same bytes.
+    //   Cancelling a run terminates this whole worker (pipeline.ts), which ends a call in progress.
+    // - denoise: the T1 comes already N4-corrected and denoised (pipeline index.js), so SyN-SDC masks
+    //   and clips it without denoising it again.
+    // The N4 of the mean b0 (the EPI reference), the field fit and the unwarp stay single-threaded (no
+    // threaded builds). browserRuntime still requires the registration (ANTs) and denoise worker URLs,
+    // which these replacements leave unused.
     async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
       const mindgrab = async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask;
-      const runtime = await synRuntime({
-        registrationWorker: urls.registrationWorker,
-        denoiseWorker: urls.denoiseWorker,
-        n4Worker: urls.n4Worker,
-        n4Kernel: { module: urls.n4Module },
-        greedyWorker: urls.greedyWorker,
-        fieldFit: urls.fieldFit,
-        mindgrab,
-      });
+      const runtime = {
+        ...(await synRuntime({
+          registrationWorker: urls.registrationWorker,
+          denoiseWorker: urls.denoiseWorker,
+          n4Worker: urls.n4Worker,
+          n4Kernel: { module: urls.n4Module },
+          fieldFit: urls.fieldFit,
+          mindgrab,
+        })),
+        greedy: createGreedyRunner(greedyModule, greedy),
+        denoise: async (image) => image,
+      };
       const result = await correctSusceptibility({
         dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration: "greedy",
         phaseEncodingDirection, totalReadoutTime, runtime,

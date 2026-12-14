@@ -180,7 +180,9 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       return withData(dwi, await tools.fieldFromReverse({ image1: b0.data, image2: reverseB0.data, dims: dwi.dims, voxel: spacing(dwi.affine), phaseEncodingDirection: pe, totalReadoutTime: readout }));
     }
     if (inputs.correction === "syn") {
-      return withData(dwi, await tools.fieldFromT1({ dwi: f32(dwi), bval: inputs.bval, bvec: inputs.bvec, t1: f32(t1N4), t1Mask: writeNifti(t1Mask, { type: "uint8" }), phaseEncodingDirection: pe, totalReadoutTime: readout }));
+      // The T1 as preprocessed above (N4 and Rician DenoiseImage): SyN-SDC's tools take it as their
+      // anatomical reference without denoising it again.
+      return withData(dwi, await tools.fieldFromT1({ dwi: f32(dwi), bval: inputs.bval, bvec: inputs.bvec, t1: f32(t1Denoised), t1Mask: writeNifti(t1Mask, { type: "uint8" }), phaseEncodingDirection: pe, totalReadoutTime: readout }));
     }
     return null;
   });
