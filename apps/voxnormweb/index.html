@@ -89,9 +89,10 @@
           <p id="combatInfo" class="nd-file-info" hidden></p>
           <div class="nd-field" id="combatBatchField" hidden>
             <label for="combatBatch">Batch
-              <span class="nd-info-icon" tabindex="0" aria-label="About the batch">i<span class="nd-info-tooltip">The scan's batch (site or protocol), one of those the ComBat models were fit on. A marker whose model was not fit on it is not scored, as VoxNorm leaves the scan out of that marker.</span></span>
+              <span class="nd-info-icon" tabindex="0" aria-label="About the batch">i<span class="nd-info-tooltip">The scan's batch (site or protocol), as named when the ComBat models were fit. Every model must have been fit on it: the app never uses another batch instead, and does not run until the batch and the models agree.</span></span>
             </label>
-            <select id="combatBatch"><option value="">Choose…</option></select>
+            <select id="combatBatch" aria-describedby="combatBatchError"><option value="">Choose…</option></select>
+            <p id="combatBatchError" class="nd-message error" role="alert" hidden></p>
           </div>
           <button id="clearCombatButton" class="nd-btn nd-btn-secondary" type="button" hidden>Remove ComBat models</button>
           <button id="clearCacheButton" class="nd-btn nd-btn-secondary" type="button">Clear cached models</button>

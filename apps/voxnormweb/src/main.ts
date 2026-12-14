@@ -237,7 +237,7 @@ const tissueInput = (name: TissueCovariate) => inputs.find((i) => i.role === nam
 function refreshActions() {
   const inputsReady = rawMode() ? rawMissing().length === 0 && rawThreads() !== null : markerInputs().length > 0 && TISSUE_COVARIATES.every(tissueInput);
   // ComBat models, when given, need the scan's batch, and must be read before a run starts.
-  const combatReady = !combatLoading && !combatFailed && (!combat || combatBatch() !== "");
+  const combatReady = !combatLoading && !combatFailed && (!combat || (combatBatch() !== "" && !combatBatchProblem()));
   const ready = !running && storeSource && uiCovariates() && inputsReady && combatReady;
   ($("runButton") as HTMLButtonElement).disabled = !ready;
 }
@@ -541,14 +541,19 @@ let combatGeneration = 0;
 /** The URL the ComBat models in use (or being read) came from; null for a folder or none. */
 let combatUrlInUse: string | null = null;
 const combatBatch = () => ($("combatBatch") as HTMLSelectElement).value;
+/** The batch the user chose: kept as it is when the models change, never replaced by another. */
+let chosenBatch = "";
 /** File name of a marker's ComBat model. */
 const combatFile = (marker: Marker) => `${marker}.npz`;
 
 function setCombat(set: CombatSet | null) {
   combat = set;
   const select = $("combatBatch") as HTMLSelectElement;
-  select.replaceChildren(new Option("Choose…", ""), ...(set?.batches ?? []).map((b) => new Option(b, b)));
-  if (set?.batches.length === 1) select.value = set.batches[0];
+  const batches = set?.batches ?? [];
+  // The chosen batch stays chosen, even when the new models do not know it (the error below says so).
+  const kept = chosenBatch && !batches.includes(chosenBatch) ? [new Option(`${chosenBatch} (not in these models)`, chosenBatch)] : [];
+  select.replaceChildren(new Option("Choose…", ""), ...batches.map((b) => new Option(b, b)), ...kept);
+  select.value = chosenBatch;
   $("combatBatchField").hidden = !set;
   $("clearCombatButton").hidden = !set && !combatFailed;
   $("combatInfo").hidden = !set;
@@ -557,9 +562,29 @@ function setCombat(set: CombatSet | null) {
   refreshActions();
 }
 
-/** Maps mode's site note: harmonized with ComBat, or site effects not removed. */
-function updateCombatNote() {
+/**
+ * Why the chosen batch cannot be used with the ComBat models, or null: every model must have been
+ * fit on it (VoxNorm's --mode apply cannot correct a scan of another batch, and no other batch is
+ * ever used instead).
+ */
+function combatBatchProblem(): string | null {
   const batch = combat ? combatBatch() : "";
+  if (!combat || !batch) return null;
+  const models = Object.values(combat.models) as CombatModel[];
+  const without = models.filter((m) => !m.batches.includes(batch));
+  if (!without.length) return null;
+  if (without.length === models.length) return `Batch ${batch} is not in these ComBat models (fit on ${combat.batches.join(", ")}).`;
+  return `Batch ${batch} is not in the ComBat model${without.length > 1 ? "s" : ""} for ${without.map((m) => `${m.marker} (fit on ${m.batches.join(", ")})`).join(", ")}: every model must be fit on the scan's batch.`;
+}
+
+/** The Batch field's error, and maps mode's site note: harmonized with ComBat, or site effects not removed. */
+function updateCombatNote() {
+  const problem = combatBatchProblem();
+  const select = $("combatBatch");
+  select.setAttribute("aria-invalid", String(Boolean(problem)));
+  $("combatBatchError").hidden = !problem;
+  $("combatBatchError").textContent = problem ?? "";
+  const batch = combat && !problem ? combatBatch() : "";
   $("siteWarning").hidden = Boolean(batch);
   $("combatNote").hidden = !batch;
   $("combatNote").textContent = batch ? `Harmonized with ComBat before scoring: batch ${batch}, models for ${Object.keys(combat!.models).join(", ")}.` : "";
@@ -571,6 +596,7 @@ function clearCombat() {
   combatLoading = false;
   combatFailed = false;
   combatUrlInUse = null;
+  chosenBatch = "";
   ($("combatUrl") as HTMLInputElement).value = "";
   setCombat(null);
 }
@@ -598,7 +624,8 @@ async function loadCombat(label: string, read: (marker: Marker) => Promise<Uint8
     combatLoading = false;
     setCombat({ label, models, batches });
     const without = MARKERS.filter((m) => !models[m]);
-    status(`ComBat models for ${Object.keys(models).join(", ")}, fit on ${batches.join(", ")}${without.length ? ` · no model for ${without.join(", ")}: scored uncorrected` : ""}${batches.length > 1 ? " · choose the scan's batch" : ""}`);
+    const problem = combatBatchProblem();
+    status(`ComBat models for ${Object.keys(models).join(", ")}, fit on ${batches.join(", ")}${without.length ? ` · no model for ${without.join(", ")}: scored uncorrected` : ""}${problem ? ` · ${problem}` : chosenBatch ? "" : " · choose the scan's batch"}`, Boolean(problem));
   } catch (error) {
     if (generation === combatGeneration) {
       combatFailed = true;
@@ -673,6 +700,8 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   const tissue = tissueOnGrid(modelStore.grid, tissueMaps);
   const batch = combat ? combatBatch() : "";
   if (combat && !batch) throw new Error("Choose the scan's batch for the ComBat models under Normative models");
+  const batchProblem = combatBatchProblem();
+  if (batchProblem) throw new Error(batchProblem);
   const combatSet = combat;
   /** The marker's ComBat model and the scan's batch, when the marker has a model. */
   const combatFor = (marker: Marker) => (combatSet?.models[marker] ? { model: combatSet.models[marker]!, batch } : undefined);
@@ -683,9 +712,6 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     if (!modelStore.markers.includes(input.role)) return `the store has no ${input.role} models`;
     const needed = FIELD_OF_VIEW[input.role];
     if (needed && !fieldOfView(input.role)) return `${input.role} needs the ${needed} map of the same session: load it too`;
-    // VoxNorm leaves a scan out of a marker whose ComBat model does not know its batch.
-    const model = combatFor(input.role)?.model;
-    if (model && !model.batches.includes(batch)) return `its ComBat model was not fit on batch ${batch} (only ${model.batches.join(", ")}), so it is not scored`;
     return undefined;
   };
   const usable = chosen.filter((i) => !whyNot(i));
@@ -1197,6 +1223,7 @@ $("combatFolder").addEventListener("change", (event) => {
   if (files.length) void useCombatFolder(files).catch((error) => status((error as Error).message, true));
 });
 $("combatBatch").addEventListener("change", () => {
+  chosenBatch = combatBatch();
   updateCombatNote();
   refreshActions();
 });
@@ -1290,8 +1317,11 @@ registerAppAutomation({
         if (!combat) throw new Error("batch is for ComBat models: give combatUrl too");
         if (!combat.batches.includes(batch)) throw new Error(`batch ${batch} is not one the ComBat models were fit on (${combat.batches.join(", ")})`);
         ($("combatBatch") as HTMLSelectElement).value = batch;
+        chosenBatch = batch;
         updateCombatNote();
       }
+      const batchProblem = combatBatchProblem();
+      if (batchProblem) throw new Error(batchProblem);
       if (combat && !combatBatch()) throw new Error(`zmap needs batch with ComBat models (${combat.batches.join(", ")})`);
       clearMaps();
       await loadMaps(given.maps as File[], signal);

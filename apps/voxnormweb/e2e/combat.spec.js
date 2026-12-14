@@ -146,23 +146,47 @@ test("with ComBat models the z-maps are the kernel's on the harmonized maps", as
   expect(seen).toEqual(["FA_zscore.nii.gz", "FA_outside_range.nii.gz", "MD_zscore.nii.gz", "MD_outside_range.nii.gz", "OD_zscore.nii.gz", "OD_outside_range.nii.gz"]);
 });
 
-test("a marker whose ComBat model does not know the batch is skipped and named", async ({ page }) => {
-  const extra = join(dir, "combat-extra");
-  // FA's model knows a third batch, MD's does not.
-  await writeSyntheticCombat(extra, model, ["FA"], { batches: [...batches, "siteC"] });
-  await writeSyntheticCombat(extra, model, ["MD"], { batches });
-  const server = await serveStore(extra);
+test("a batch missing from a model is an error beside Batch, nothing runs, and the batch is never changed", async ({ page }) => {
+  // FA's model knows siteC, MD's does not; a second folder where both know it.
+  const partial = join(dir, "combat-partial");
+  await writeSyntheticCombat(partial, model, ["FA"], { batches: [...batches, "siteC"] });
+  await writeSyntheticCombat(partial, model, ["MD"], { batches });
+  const both = join(dir, "combat-both");
+  await writeSyntheticCombat(both, model, withModels, { batches: [...batches, "siteC"] });
+  const [partialServer, bothServer] = await Promise.all([serveStore(partial), serveStore(both)]);
+  const use = async (server) => {
+    await page.locator("#combatUrl").fill(`http://127.0.0.1:${server.address().port}`);
+    await page.locator("#combatUrl").dispatchEvent("change");
+    await expect(page.locator("#combatBatchField")).toBeVisible();
+  };
   try {
     await prepare(page);
-    await page.locator("#combatUrl").fill(`http://127.0.0.1:${server.address().port}/`);
-    await page.locator("#combatUrl").dispatchEvent("change");
+    await use(partialServer);
     await page.locator("#combatBatch").selectOption("siteC");
-    await runToEnd(page);
-    await expect(page.locator("#statusText")).toContainText("2 z-map(s) ready");
-    await expect(page.locator("#statusText")).toContainText("skipped MD");
-    await expect(page.locator("#technicalLog")).toContainText("its ComBat model was not fit on batch siteC (only siteA, siteB)");
+    const error = page.locator("#combatBatchError");
+    await expect(error).toBeVisible();
+    await expect(error).toHaveText("Batch siteC is not in the ComBat model for MD (fit on siteA, siteB): every model must be fit on the scan's batch.");
+    await expect(page.locator("#combatBatch")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#runButton")).toBeDisabled();
+    await expect(page.locator("#combatNote")).toBeHidden();
+
+    // Models that all know the batch: it stays chosen and the error goes.
+    await use(bothServer);
+    await expect(page.locator("#combatBatch")).toHaveValue("siteC");
+    await expect(error).toBeHidden();
+    await expect(page.locator("#runButton")).toBeEnabled();
+
+    // Back to the models from the first test, which do not know siteC: still siteC, with the error.
+    await page.locator("#combatUrl").fill(combatUrl);
+    await page.locator("#combatUrl").dispatchEvent("change");
+    await expect(page.locator("#statusText")).toContainText("Batch siteC is not in these ComBat models (fit on siteA, siteB)");
+    await expect(page.locator("#combatBatch")).toHaveValue("siteC");
+    await expect(page.locator("#combatBatch option:checked")).toHaveText("siteC (not in these models)");
+    await expect(error).toHaveText("Batch siteC is not in these ComBat models (fit on siteA, siteB).");
+    await expect(page.locator("#runButton")).toBeDisabled();
   } finally {
-    server.close();
+    partialServer.close();
+    bothServer.close();
   }
 });
 

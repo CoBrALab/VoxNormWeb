@@ -70,14 +70,13 @@ Only stores at commit-pinned Hugging Face URLs (`https://huggingface.co/…/reso
 
 ## ComBat models
 
-A site that has fitted ComBat models with VoxNorm (`voxnorm combat --mode fit`) can use them here, under **Normative models** → **ComBat models**: a local folder or a URL of a folder that holds `<marker>.npz` files (`FA.npz`, `MD.npz`, …). Then choose the scan's **Batch**, one of those the models were fitted on. Leave the field empty to score as before.
+A site that has fitted ComBat models with VoxNorm (`voxnorm combat --mode fit`) can use them here, under **Normative models** → **ComBat models**: a local folder or a URL of a folder that holds `<marker>.npz` files (`FA.npz`, `MD.npz`, …). Then choose the scan's **Batch**, one of those the models were fitted on. Every model must have been fitted on it: if one was not, an error under **Batch** names it and nothing runs. The app never uses another batch instead, and keeps the chosen batch when the models are changed. Leave the field empty to score as before.
 
 Each marker's map is harmonized with its model before it is scored, as `voxnorm combat --mode apply` does: `Y_corrected = ((Y − m) / σ − γ*) / δ* · σ + m`, with `m = grand_mean + [age, sex] · beta_bio`, sex 0 for female and 1 for male. Voxels the model leaves out keep their value, and the corrected values are rounded to float32, as VoxNorm writes its matrices. The model's voxels are the store's voxels: both follow `templates/UKB/mask_2mm_voxel_index.parquet`.
 
 The harmonized map is scored as `voxnorm normative --combat` scores it: at `Scanner=Other` and `Sequence=UKB` where the store has those levels, otherwise at the store's most common ones. The UK Biobank store has no `Other`, so it is scored at cheadle and UKB, as VoxNorm's `--mode apply` does.
 
 - A marker without a model is scored uncorrected, and the log says so.
-- A marker whose model was not fitted on the batch is not scored: VoxNorm leaves such a scan out of that marker.
 - The outputs are the same files as without ComBat: the z-maps are computed from the harmonized maps, which are not downloaded.
 - A model of another format or marker is refused, and nothing runs until it is fixed or removed.
 - The log has one line per run: the models, the batch, the markers corrected. The run's provenance records the same, with each model's fit date.
