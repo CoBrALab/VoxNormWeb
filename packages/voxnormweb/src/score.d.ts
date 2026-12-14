@@ -19,8 +19,8 @@ export interface ScoredMap {
   counts: ScoreCounts;
   /** The batch-effect levels the subject was scored at. */
   levels: Record<string, string>;
-  /** With ComBat: the model, the batch, how many voxels were corrected, and the harmonized map on the map's grid (.nii.gz bytes). */
-  harmonized: { model: string; batch: string; corrected: number; nifti: Uint8Array } | null;
+  /** With ComBat: the model, the batch, and how many voxels were corrected. */
+  harmonized: { model: string; batch: string; corrected: number } | null;
   /** One line per reason voxels were left unscored, then one per clamped covariate. */
   notices: string[];
   /** The z-map on the map's own grid, .nii.gz bytes. */

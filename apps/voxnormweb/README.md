@@ -18,7 +18,6 @@ VoxNormWeb scores one person's diffusion microstructure maps against voxelwise n
 - **Output** (maps; for raw data see [Raw data](#raw-data)): on the input's grid:
   - `<MARKER>_zscore.nii.gz`, with NIfTI intent 5 (z-score). Voxels that were not scored are written as 0 ([ADR-0002](docs/adr/0002-missing-voxels-written-as-zero.md)).
   - `<MARKER>_outside_range.nii.gz`, a uint8 mask of the covariates clamped at each voxel (1 age, 2 CSF, 4 WM, summed). It is download only.
-  - with ComBat models, `<MARKER>_combat.nii.gz`, the harmonized map that was scored (0 where the map has no value). It is download only.
 - **Display:** colour saturates at |z| = L, 3 by default (as in the proc_nm figures). The **±|z|** box in the viewer toolbar sets L from 0.5 to 20. **Hide CSF** (on by default) hides the voxels where the subject's CSF probability is above 0.5, the ventricles and the CSF around the brain, for every marker; in raw mode the probability is resampled to the view's grid first. Downloads keep the true values and every scored voxel.
 - **Background (optional):** a T1-weighted or FLAIR image registered to UK Biobank space, at any resolution, shown under the z-map. Over it, each voxel's opacity is min(1, |z|/L), with L the colour limit, so near-normal voxels let the anatomy through; with **From |z|** off (viewer toolbar, top right), the **Overlay** slider sets one opacity for every scored voxel instead. Unscored voxels stay transparent either way. The display is interpolated between the 2 mm voxels; the readout gives each voxel's true z. It is for display only. The app checks that it covers the maps' field of view, not that it is registered.
 - **Compute:** one float64 kernel on the CPU ([ADR-0003](docs/adr/0003-cpu-f64-only-gpu-retired.md)). On real subjects, it reproduces VoxNorm's own z-maps voxel for voxel.
@@ -79,6 +78,7 @@ The harmonized map is scored as `voxnorm normative --combat` scores it: at `Scan
 
 - A marker without a model is scored uncorrected, and the log says so.
 - A marker whose model was not fitted on the batch is not scored: VoxNorm leaves such a scan out of that marker.
+- The outputs are the same files as without ComBat: the z-maps are computed from the harmonized maps, which are not downloaded.
 - A model of another format or marker is refused, and nothing runs until it is fixed or removed.
 - The log has one line per run: the models, the batch, the markers corrected. The run's provenance records the same, with each model's fit date.
 

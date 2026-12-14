@@ -151,8 +151,6 @@ let outputs: Record<string, ZmapOutput> = {};
 let masks: Record<string, MaskOutput> = {};
 /** Download-only rows after the z-maps (a raw run's processed T1). */
 let downloads: Record<string, MaskOutput> = {};
-/** Each marker's ComBat-harmonized map, after its out-of-range mask (maps mode only). */
-let harmonizedMaps: Record<string, MaskOutput> = {};
 let store: ModelStore | null = null;
 /** A store served over HTTP, read through the persistent cache. */
 const urlSource = (url: string): StoreSource => ({ kind: "url", url, fetch: cachingFetch() });
@@ -260,7 +258,7 @@ const results = createResultList<ZmapOutput | MaskOutput>({
   onDownload: (_stage, result) => result && downloadFile(result.file),
 });
 
-/** The z-maps, each followed by its out-of-range mask and its harmonized map, then the other downloads. */
+/** The z-maps, each followed by its out-of-range mask, then the other downloads. */
 function renderResults(order: string[] = Object.keys(outputs)) {
   const rows: Record<string, ZmapOutput | MaskOutput> = {};
   const stages: string[] = [];
@@ -270,10 +268,6 @@ function renderResults(order: string[] = Object.keys(outputs)) {
     if (masks[marker]) {
       rows[`${marker}-outside`] = masks[marker];
       stages.push(`${marker}-outside`);
-    }
-    if (harmonizedMaps[marker]) {
-      rows[`${marker}-combat`] = harmonizedMaps[marker];
-      stages.push(`${marker}-combat`);
     }
   }
   for (const [key, row] of Object.entries(downloads)) {
@@ -431,7 +425,6 @@ function resetOutputs() {
   outputs = {};
   masks = {};
   downloads = {};
-  harmonizedMaps = {};
   shownMarker = null;
   results.render({});
 }
@@ -709,7 +702,6 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   if (!raw && background && background === rawViewBackground) setBackground(null);
   const produced: Record<string, ZmapOutput> = {};
   const producedMasks: Record<string, MaskOutput> = {};
-  const producedHarmonized: Record<string, MaskOutput> = {};
   /** Voxels ComBat corrected, per marker it corrected. */
   const corrected: Record<string, number> = {};
   let anyClamped = false;
@@ -773,14 +765,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
         file: new File([result.outsideNifti as Uint8Array<ArrayBuffer>], outsideFileName(marker), { type: "application/gzip" }),
         viewable: false,
       };
-      if (result.harmonized) {
-        corrected[marker] = result.harmonized.corrected;
-        producedHarmonized[marker] = {
-          description: `${marker} harmonized with ComBat · batch ${batch}`,
-          file: new File([result.harmonized.nifti as Uint8Array<ArrayBuffer>], `${marker}_combat.nii.gz`, { type: "application/gzip" }),
-          viewable: false,
-        };
-      }
+      if (result.harmonized) corrected[marker] = result.harmonized.corrected;
       log.log(`${marker}: ${scored.toLocaleString("en")} voxels scored at ${levelsText(result.levels)}`, "info");
       progress.setProgress(share(1));
     }
@@ -805,8 +790,6 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   } else {
     outputs = produced;
     masks = producedMasks;
-    // Raw runs download native-space maps only; the harmonized maps are in UKB space.
-    harmonizedMaps = producedHarmonized;
   }
   const order = done.map((i) => i.role);
   renderResults(order);
@@ -823,7 +806,6 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     artifacts: [
       ...Object.values(outputs).map((o) => ({ role: "zmap", file: o.file })),
       ...Object.values(masks).map((o) => ({ role: "outside", file: o.file })),
-      ...Object.values(harmonizedMaps).map((o) => ({ role: "harmonized", file: o.file })),
       ...Object.values(downloads).map((o) => ({ role: "t1", file: o.file })),
     ],
     provenance: {

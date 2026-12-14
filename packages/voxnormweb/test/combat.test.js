@@ -8,7 +8,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { gunzipSync } from "fflate";
 import { CombatBatchError, combatCovariates, harmonize, loadCombatModel, readNpy } from "../src/combat/index.js";
 import { applyLevels, COMBAT_LEVELS, combatLevels } from "../src/model-store/design.js";
 import { sexLevel } from "../src/model.js";
@@ -133,12 +132,10 @@ test("scoreMap with ComBat scores the harmonized map at combatLevels", async () 
     assert.equal(result.harmonized.corrected, harmonized.corrected);
     assert.ok(harmonized.corrected > 0.7 * model.nVox);
 
-    // The z-map differs from the uncorrected one, and the harmonized map holds the corrected values.
+    // The z-map differs from the uncorrected one.
     const plain = await scoreMap({ store, map, marker: "FA", covariates, tissue: tissueValues });
     assert.equal(plain.harmonized, null);
     assert.notDeepEqual(plain.z, result.z);
-    const written = await loadSubjectMap("FA_combat.nii", gunzipSync(result.harmonized.nifti));
-    for (let v = 0; v < model.nVox; v++) assert.equal(written.data[result.mapping[v]], Math.fround(harmonized.y[v]));
 
     await assert.rejects(scoreMap({ store, map, marker: "FA", covariates, tissue: tissueValues, combat: { ...combat, batch: "siteC" } }), CombatBatchError);
   } finally {

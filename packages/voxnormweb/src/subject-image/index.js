@@ -154,29 +154,16 @@ function outputHeader(map, description, intent = NIFTI_INTENT_ZSCORE, intentName
   return header;
 }
 
-function scatter(values, valid, mapping, map, fill, description, { intent = NIFTI_INTENT_ZSCORE, intentName = "z-score", calMin = -3, calMax = 3 } = {}) {
+function scatter(values, valid, mapping, map, fill, description) {
   const { nx, ny, nz } = map.header;
   const volume = new Float32Array(nx * ny * nz).fill(fill);
   for (let v = 0; v < mapping.length; v++) if (valid[v]) volume[mapping[v]] = values[v];
-  return createNiftiFromData(volume, outputHeader(map, description, intent, intentName), { dims: [nx, ny, nz], calMin, calMax, clampCalMax: false });
+  return createNiftiFromData(volume, outputHeader(map, description), { dims: [nx, ny, nz], calMin: -3, calMax: 3, clampCalMax: false });
 }
 
 /** The z-map on the map's own grid, 0 where not valid, as .nii.gz bytes (apps/voxnormweb/docs/adr/0002). */
 export function scatterToNifti(z, valid, mapping, map, description) {
   return gzipSync(new Uint8Array(scatter(z, valid, mapping, map, 0, description)), { level: 6 });
-}
-
-/**
- * A map's own values (no intent, such as a ComBat-harmonized map) on its
- * grid, 0 where not valid, as .nii.gz bytes; the display range is the valid
- * values' range.
- */
-export function scatterValuesToNifti(values, valid, mapping, map, description) {
-  let calMin = Infinity;
-  let calMax = -Infinity;
-  for (let v = 0; v < mapping.length; v++) if (valid[v]) { calMin = Math.min(calMin, values[v]); calMax = Math.max(calMax, values[v]); }
-  if (!(calMin <= calMax)) calMin = calMax = 0;
-  return gzipSync(new Uint8Array(scatter(values, valid, mapping, map, 0, description, { intent: 0, intentName: "", calMin, calMax })), { level: 6 });
 }
 
 /**

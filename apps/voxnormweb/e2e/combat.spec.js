@@ -118,11 +118,11 @@ test("with ComBat models the z-maps are the kernel's on the harmonized maps", as
   expect(log).toMatch(/FA: [\d,]+ voxels scored at Sex=1, Scanner=cheadle, Sequence=UKB/);
   expect(log).toMatch(new RegExp(`ComBat ${combatUrl}, batch siteB: corrected FA \\([\\d,]+ voxels\\), MD \\([\\d,]+ voxels\\) · no model, scored uncorrected: OD`));
 
-  // Each z-map, its out-of-range mask, and for FA and MD the harmonized map.
+  // The same outputs as without ComBat: each z-map and its out-of-range mask.
   const rows = downloadButtons(page);
-  await expect(rows).toHaveCount(2 * markers.length + withModels.length);
+  await expect(rows).toHaveCount(2 * markers.length);
   const seen = [];
-  for (let k = 0; k < 2 * markers.length + withModels.length; k++) {
+  for (let k = 0; k < 2 * markers.length; k++) {
     const pending = page.waitForEvent("download");
     await rows.nth(k).click();
     const download = await pending;
@@ -143,7 +143,7 @@ test("with ComBat models the z-maps are the kernel's on the harmonized maps", as
     expect(zeroMismatch, marker).toBe(0);
     expect(worst, marker).toBeLessThan(1e-6);
   }
-  expect(seen).toEqual(["FA_zscore.nii.gz", "FA_outside_range.nii.gz", "FA_combat.nii.gz", "MD_zscore.nii.gz", "MD_outside_range.nii.gz", "MD_combat.nii.gz", "OD_zscore.nii.gz", "OD_outside_range.nii.gz"]);
+  expect(seen).toEqual(["FA_zscore.nii.gz", "FA_outside_range.nii.gz", "MD_zscore.nii.gz", "MD_outside_range.nii.gz", "OD_zscore.nii.gz", "OD_outside_range.nii.gz"]);
 });
 
 test("a marker whose ComBat model does not know the batch is skipped and named", async ({ page }) => {
@@ -225,7 +225,7 @@ test("the automation operation takes ComBat models and the batch, and records th
   const report = await run({ ...base, batch });
   expect(report.state, JSON.stringify(report).slice(0, 1500)).toBe("succeeded");
   const text = JSON.stringify(report.report);
-  expect(text).toContain("harmonized");
+  expect(text).not.toContain("harmonized");
   // The provenance names the models, the batch, the markers corrected and the one scored uncorrected.
   expect(text).toMatch(/"combat":\{"models":"[^"]+","batch":"siteB","corrected":\{"FA":\d+,"MD":\d+\},"uncorrected":\["OD"\],"fitted":\{"FA":"2026-12-14T00:00:00","MD":"2026-12-14T00:00:00"\}\}/);
 });

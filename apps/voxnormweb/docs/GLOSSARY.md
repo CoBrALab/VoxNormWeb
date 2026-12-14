@@ -73,7 +73,7 @@ The image of z-scores for one map, zero wherever the voxel is not modelled, the 
 _Avoid_: deviation map, result
 
 **Harmonized map**:
-A map after its marker's ComBat model removed the batch's location and scale (VoxNorm step 3, apply mode); its z-map is computed from it. Downloaded as `<MARKER>_combat.nii.gz` in maps mode.
+A map after its marker's ComBat model removed the batch's location and scale (VoxNorm step 3, apply mode); its z-map is computed from it. It is not an output.
 _Avoid_: corrected map, ComBat map
 
 **Out-of-range mask**:

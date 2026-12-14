@@ -5,7 +5,7 @@ import { FIELD_OF_VIEW, sexLevel, TISSUE_COVARIATES } from "./model.js";
 import { harmonize } from "./combat/index.js";
 import { applyLevels, combatLevels } from "./model-store/design.js";
 import { zmapCpu } from "./predictor/kernel.js";
-import { gatherToStore, gridMapping, scatterMaskToNifti, scatterToNifti, scatterValuesToNifti } from "./subject-image/index.js";
+import { gatherToStore, gridMapping, scatterMaskToNifti, scatterToNifti } from "./subject-image/index.js";
 
 /** A marker in which no voxel could be scored (every voxel unmodelled, empty, or missing a covariate or level). */
 export class NothingScoredError extends Error {
@@ -60,13 +60,7 @@ export async function scoreMap({ store, map, marker, covariates, tissue, fieldOf
     if (combat.model.marker !== marker) throw new Error(`${combat.model.label} is the ComBat model for ${combat.model.marker}, not ${marker}`);
     const result = harmonize(combat.model, y, { batch: combat.batch, covariates });
     y = result.y;
-    const present = Uint8Array.from(y, (value) => (value !== 0 && Number.isFinite(value) ? 1 : 0));
-    harmonized = {
-      model: combat.model.label,
-      batch: combat.batch,
-      corrected: result.corrected,
-      nifti: scatterValuesToNifti(y, present, mapping, map, `ComBat-harmonized ${marker}, batch ${combat.batch}`),
-    };
+    harmonized = { model: combat.model.label, batch: combat.batch, corrected: result.corrected };
   }
   onStatus?.(`Reading ${marker} models…`);
   const model = await store.loadMarker(marker, { signal });

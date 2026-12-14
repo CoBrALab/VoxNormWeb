@@ -62,12 +62,6 @@
           "mediaType": "application/gzip",
           "minimum": 1,
           "maximum": 5
-        },
-        "harmonized": {
-          "type": "neuro:volume",
-          "mediaType": "application/gzip",
-          "minimum": 0,
-          "maximum": 5
         }
       },
       "engines": [
