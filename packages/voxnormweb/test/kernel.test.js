@@ -38,7 +38,7 @@ function checkCases(doc) {
 }
 
 // Committed and data-free: the PCNtoolkit fork fitted these voxel models to
-// simulated data, nm_pipeline's converter wrote them as store rows, and its
+// simulated data, VoxNorm's converter wrote them as store rows, and its
 // numpy BLR scored the cases (validation/make_synthetic_reference.py).
 test("z matches PCNtoolkit on its own fits to simulated data (committed reference)", () => {
   const reference = loadReference();

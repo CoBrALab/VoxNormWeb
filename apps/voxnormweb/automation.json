@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "app": "voxnormweb",
   "title": "VoxNormWeb",
-  "description": "Voxelwise normative z-score maps for DTI and NODDI maps in UK Biobank 2 mm space, against nm_pipeline's models of the UK Biobank population (covariates: age, CSF and WM probability).",
+  "description": "Voxelwise normative z-score maps for DTI and NODDI maps in UK Biobank 2 mm space, against VoxNorm's models of the UK Biobank population (covariates: age, CSF and WM probability).",
   "defaultOperation": "zmap",
   "operations": {
     "zmap": {

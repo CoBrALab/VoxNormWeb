@@ -77,7 +77,7 @@ async function synthsegMaxVoxels() {
  */
 export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {}, onProgress = () => {} }) {
   const maxVoxels = await synthsegMaxVoxels();
-  if (synthsegVoxelSizeMm !== 1) onLog(`SynthSeg at ${synthsegVoxelSizeMm} mm (testing setting): the tissue maps will not match nm_pipeline's`);
+  if (synthsegVoxelSizeMm !== 1) onLog(`SynthSeg at ${synthsegVoxelSizeMm} mm (testing setting): the tissue maps will not match VoxNorm's`);
   const isolated = self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined";
   const plan = threadPlan({ threads, isolated });
   onLog(describePlan(plan));

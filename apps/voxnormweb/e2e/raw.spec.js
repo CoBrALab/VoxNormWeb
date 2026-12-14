@@ -5,7 +5,7 @@
 // NMZARR_STORE are set. SynthSeg needs WebGPU: without a GPU, Chromium runs it on SwiftShader,
 // which is slow and allows 1 GiB buffers, too small for SynthSeg at 1 mm; there
 // VOXNORMWEB_RAW_SYNTHSEG_VOXEL=1.5 runs SynthSeg at 1.5 mm, which tests every step but does not
-// give nm_pipeline's tissue maps. On a machine
+// give VoxNorm's tissue maps. On a machine
 // without internet (a cluster node), VOXNORMWEB_MODEL_CACHE names a folder holding the pinned
 // Hugging Face files at their URL paths; the test serves them from there. VOXNORMWEB_RAW_THREADS
 // fills Advanced settings → Threads (empty: 8, or fewer on a smaller device).

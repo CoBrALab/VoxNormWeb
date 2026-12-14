@@ -41,7 +41,7 @@ export interface Grid {
 /**
  * The voxel models of voxels [start, stop), struct-of-arrays, row r = store
  * voxel start + r. Layout and meaning follow nmzarr format 0.3
- * (nm_pipeline docs/nmzarr/reference/format.md); rows are padded to D.
+ * (VoxNorm docs/nmzarr/reference/format.md); rows are padded to D.
  */
 export interface MarkerBlock {
   start: number;

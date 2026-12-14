@@ -89,7 +89,7 @@ test("reorienting to standard keeps handedness and moves no voxel in world space
     assert.deepEqual(toWorld(out.affine, [i, j, k]).map((x) => x.toFixed(6)), toWorld(affine, [si, sj, sk]).map((x) => x.toFixed(6)));
   }
   assert.equal(reorientToStd(out), out);
-  // A right-handed RAS image stays as it is (as in the ADNI validation sessions; nm_pipeline's t1_reorient too).
+  // A right-handed RAS image stays as it is (as in the ADNI validation sessions; VoxNorm's t1_reorient too).
   const ras = { dims: [2, 2, 2], affine: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], frames: 1, data: new Float32Array(8) };
   assert.equal(reorientToStd(ras), ras);
   const rpi = reorientToStd({ ...ras, affine: [[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1]] });

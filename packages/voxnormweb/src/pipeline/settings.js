@@ -1,4 +1,4 @@
-// Tool settings that follow nm_pipeline, shared by the Node validation tools
+// Tool settings that follow VoxNorm, shared by the Node validation tools
 // (validation/raw-pipeline/node-tools.mjs) and the app's browser worker.
 
 /** N4 exactly as a01 calls it: -x mask -s 4 -b [200] -c [50x50x50x50,1e-7]. */

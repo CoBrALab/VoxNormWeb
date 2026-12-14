@@ -5,7 +5,7 @@ export function checkSizes(marker: string, sizes: { nCov: number; nHyp: number; 
 /** Throws unless the marker group was fitted with the design kernel.js implements. */
 export function checkDesign(marker: string, attrs: Record<string, unknown>): void;
 /**
- * The levels nm_pipeline --mode apply scores a subject from an unknown site
+ * The levels VoxNorm --mode apply scores a subject from an unknown site
  * at: their sex, and for every other batch effect the level with the most
  * training rows (ties to the lexically smaller level).
  */

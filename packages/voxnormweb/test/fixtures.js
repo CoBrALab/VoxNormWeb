@@ -5,7 +5,7 @@ import { LOG_OFFSET } from "../src/model.js";
 export { caseSubject, fixtureModel } from "./fixture-params.js";
 
 /**
- * Whether nm_pipeline would hand this case to predict at all: it drops a row
+ * Whether VoxNorm would hand this case to predict at all: it drops a row
  * whose probCSF or probWM has no finite log (n01 prepare_voxel_frames). The
  * references hold predict's z, which exists where the voxel does not use the
  * bad probability.

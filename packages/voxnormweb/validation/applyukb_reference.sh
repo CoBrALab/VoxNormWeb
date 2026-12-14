@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# applyukb_reference.sh -- tier-1 reference z-maps: nm_pipeline itself scoring
+# applyukb_reference.sh -- tier-1 reference z-maps: VoxNorm itself scoring
 # each session against the UK Biobank priors with --mode apply (apply-ukb).
 #
 # Each session is scored ON ITS OWN, as the browser scores one person: n01
@@ -19,18 +19,26 @@
 # Sessions whose results exist are skipped. UK Biobank-derived output: keep it
 # on the cluster; never commit it.
 #
-# Usage (on a compute node; nm_pipeline's modules and env as in its README):
+# Usage (on a compute node; VoxNorm's modules and env as in its README):
 #   applyukb_reference.sh SESSIONS.tsv OUT [N_JOBS]
 # n02 needs ANTs on PATH; on Trillium, before calling:
 #   export NM_ENV_MODE=modules NM_MODULE_LIST_STR="StdEnv/2023 gcc/12.3 ants/2.6.5"
 # SESSIONS.tsv: headerless or headed (id, timepoint, age, sex, ...), as the
 # cohort's demographics.tsv; only those four columns are read.
 set -euo pipefail
+if [[ -n ${NM_PIPELINE:-} && -z ${VOXNORM:-} ]]; then
+  echo "Error: NM_PIPELINE was renamed to VOXNORM; update your environment." >&2
+  exit 1
+fi
 
 sessions=${1:?sessions TSV}
 out=${2:?output folder}
 n_jobs=${3:-$(( $(nproc) > 3 ? $(nproc) - 2 : 1 ))}
-NM=${NM_PIPELINE:-$(cd "$(dirname "$0")/../../../.." && pwd)/nm_pipeline}
+NM=${VOXNORM:-$(cd "$(dirname "$0")/../../../.." && pwd)/VoxNorm}
+[[ -f ${NM}/bin/nm_config.sh ]] || {
+  echo "Error: no VoxNorm checkout at ${NM} (set VOXNORM; nm_pipeline was renamed to VoxNorm)" >&2
+  exit 1
+}
 STORE=${NM_STORE:-/scratch/parent41/voxel_nm/Analyses/norm_models_BLR_synthseg/results/models_v03.zarr}
 NM_RESULTS=${NM_RESULTS:-${NM}/data/results/adni}
 MARKERS=(FA MD ICVF ISOVF OD)

@@ -1,12 +1,12 @@
-// The diffusion series' gradient table and the volume choices nm_pipeline makes from it
+// The diffusion series' gradient table and the volume choices VoxNorm makes from it
 // (src/lib/lib_dwi.sh, src/dwi/d01–d05), on plain arrays.
 import { voxelCount } from "./volume.js";
 
-/** b ≤ this counts as b = 0 (NM_DWI_B0_THRESHOLD; nm_pipeline's "< 50" for shells, "≤" for eddy). */
+/** b ≤ this counts as b = 0 (NM_DWI_B0_THRESHOLD; VoxNorm's "< 50" for shells, "≤" for eddy). */
 export const B0_THRESHOLD = 50;
 /** b-values within this of a shell's first value belong to it (NM_DWI_SHELL_TOLERANCE). */
 export const SHELL_TOLERANCE = 100;
-/** The DTI shell and the NODDI shells nm_pipeline asks for; the nearest acquired shells are used. */
+/** The DTI shell and the NODDI shells VoxNorm asks for; the nearest acquired shells are used. */
 export const DTI_SHELL = 1000;
 export const NODDI_SHELLS = [1000, 2000];
 /** NODDI needs this many directions on each of its shells. */

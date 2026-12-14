@@ -1,15 +1,16 @@
 #!/bin/bash
-# Scores every finished raw-pipeline run in <runs dir> against nm_pipeline (score.sh), then
+# Scores every finished raw-pipeline run in <runs dir> against VoxNorm (score.sh), then
 # writes the cohort report (report.py).
-#   score_all.sh <runs dir> <nm_pipeline results dir> <nm_pipeline dwi results root> <cohort dir>
-# <cohort dir> holds demographics.tsv and inputs.tsv. NMZARR_STORE and NM_PIPELINE as score.sh.
+#   score_all.sh <runs dir> <VoxNorm results dir> <VoxNorm dwi results root> <cohort dir>
+# <cohort dir> holds demographics.tsv and inputs.tsv. NMZARR_STORE and VOXNORM as score.sh.
 # demographics.tsv's sex column takes F/female/0 or M/male/1, in any case; a session with any
 # other value is skipped.
 set -euo pipefail
 runs=$1 nm=$2 dwiroot=$3 cohort=$4
 here=$(cd "$(dirname "$0")" && pwd)
-# nm_pipeline checkout (NM_PIPELINE, else next to this repository) and its Python environment.
-python=${NM_PYTHON:-${NM_PIPELINE:-${here}/../../../../../nm_pipeline}/env/.venv/bin/python}
+# VoxNorm's Python environment (NM_PYTHON, else VOXNORM's, else next to this repository).
+# shellcheck source-path=SCRIPTDIR source=voxnorm-python.sh
+source "${here}/voxnorm-python.sh"
 # Read from fd 3, so score.sh cannot eat the list, and keep a last line with no newline.
 {
   read -r -u 3 _header

@@ -1,4 +1,4 @@
-// The T1 steps of nm_pipeline's a01_preprocess_t1.sh that are arithmetic, not tools: the
+// The T1 steps of VoxNorm's a01_preprocess_t1.sh that are arithmetic, not tools: the
 // reorientation to standard and t1_norm (TruncateImageIntensity, then RescaleImage 0 100).
 import { determinant3, spacing, toWorld, voxelCount, withData } from "./volume.js";
 
@@ -103,7 +103,7 @@ export function histogramQuantile(values, p, bins, min, max) {
 /**
  * a01's t1_norm: ImageMath TruncateImageIntensity 0.005 0.995 256 mask (quantiles of the masked
  * voxels; every voxel clipped to them), then RescaleImage 0 100 over the whole image.
- * Matches ANTs' bounds to within 0.02 % of the range on nm_pipeline's outputs.
+ * Matches ANTs' bounds to within 0.02 % of the range on VoxNorm's outputs.
  */
 export function normalizeT1(volume, mask, { lower = 0.005, upper = 0.995, bins = 256 } = {}) {
   const n = voxelCount(volume);
@@ -240,7 +240,7 @@ export function planSynthsegCrop(volume, mask, { maxVoxels = SYNTHSEG_MAX_VOXELS
  * it already fits, or null when even the smallest crop does not.
  *
  * Where SynthSeg resamples (an image not at 1 mm, or voxelSizeMm other than 1, a testing setting
- * for small GPUs that is not nm_pipeline's segmentation), the alignment cannot hold: the crop is
+ * for small GPUs that is not VoxNorm's segmentation), the alignment cannot hold: the crop is
  * a plain box around the brain, with the same clipping.
  */
 export function cropForSynthseg(volume, mask, { maxVoxels = SYNTHSEG_MAX_VOXELS, voxelSizeMm = 1 } = {}) {

@@ -1,17 +1,18 @@
 """Shared helpers for the nmzarr 0.3 validation scripts.
 
-The oracle is nm_pipeline itself: its numpy BLR (src/normative/n01_blr.py,
+The oracle is VoxNorm itself: its numpy BLR (src/normative/n01_blr.py,
 bit-identical to the PCNtoolkit fork gdevenyi/PCNToolkit@4219457), its
 store reader (n01_store.docs + model_from_docs, which rebuild a voxel's
 NormativeModel from a store row) and its converter (n01_store.record_from_model
 + pad_records, which take a fitted model apart into store rows). The browser
 kernel is written separately from all of these.
 
-The nm_pipeline checkout is found from --nm-pipeline, else $NM_PIPELINE,
-else ../nm_pipeline next to this repository. Run with its step-4
+The VoxNorm checkout is found from --voxnorm, else $VOXNORM,
+else ../VoxNorm next to this repository. Run with its step-4
 environment (env/.venv).
 """
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -40,14 +41,42 @@ PREDICT_ARRAYS = [
 ]
 
 
-def use_nm_pipeline(path=None):
-    """Put nm_pipeline's src/ and src/normative/ on sys.path; return the checkout."""
+class _RenamedToVoxnorm(argparse.Action):
+    """The removed --nm-pipeline option: stop and name --voxnorm."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.error(f"{option_string} was renamed to --voxnorm")
+
+
+def add_voxnorm_option(ap):
+    """Add --voxnorm, and stop with a clear message on the old --nm-pipeline."""
+    ap.add_argument("--voxnorm", default=None)
+    ap.add_argument(
+        "--nm-pipeline", nargs="?", action=_RenamedToVoxnorm, help=argparse.SUPPRESS
+    )
+
+
+def use_voxnorm(path=None):
+    """Put VoxNorm's src/ and src/normative/ on sys.path; return the checkout."""
+    # --voxnorm, then $VOXNORM, then ../VoxNorm: a stale NM_PIPELINE only
+    # matters when neither is given.
+    default = not path and not os.environ.get("VOXNORM")
+    if default and os.environ.get("NM_PIPELINE"):
+        raise SystemExit(
+            "Error: NM_PIPELINE was renamed to VOXNORM; update your environment."
+        )
     root = Path(
-        path or os.environ.get("NM_PIPELINE") or REPO.parent / "nm_pipeline"
+        path or os.environ.get("VOXNORM") or REPO.parent / "VoxNorm"
     ).resolve()
     if not (root / "src/normative/n01_blr.py").is_file():
+        hint = ""
+        if default and (REPO.parent / "nm_pipeline").is_dir():
+            hint = (
+                f"; nm_pipeline was renamed to VoxNorm: set VOXNORM="
+                f"{REPO.parent / 'nm_pipeline'} or rename the checkout"
+            )
         raise SystemExit(
-            f"Error: no nm_pipeline checkout at {root} (give --nm-pipeline)"
+            f"Error: no VoxNorm checkout at {root} (give --voxnorm){hint}"
         )
     for sub in ("src", "src/normative"):
         if str(root / sub) not in sys.path:
