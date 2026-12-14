@@ -186,13 +186,17 @@ async function zmapOnto(greedy, grid, zmap, chain) {
  * @param ukb a volume on the UKB 2 mm grid, the z-maps' grid (its voxels are not read)
  * @param zmaps marker → z-map volume on the UKB grid (0 where not scored)
  * @param csf optional: the subject's CSF probability on the UKB grid, for the view (issue #33)
+ * @param clamped optional: marker → a volume on the UKB grid, 1 where that marker's CSF or WM
+ *   probability was clamped and 0 elsewhere, for the view (issue #39)
  * @param greedy the greedy-rs module
- * @returns { rigid (view → T1 text), view: { t1, ukbVoxel, zmaps, csf? }, native: { zmaps } }:
+ * @returns { rigid (view → T1 text), view: { t1, ukbVoxel, zmaps, csf?, clamped? }, native: { zmaps } }:
  *   ukbVoxel holds, on view.t1's grid, 1 + the flat index of the UKB voxel each voxel maps to (0
  *   outside); csf, given `csf`, is that probability on the z-maps' view grid (linear), or
- *   csfError says why it could not be made
+ *   csfError says why it could not be made; clamped, given `clamped`, is each marker's mask on
+ *   that grid (linear, so the share of clamped UKB voxels in each view voxel), or clampedError
+ *   says why it could not be made
  */
-export async function nativeOutputs({ t1, t1Mask, affine, warpInverse, ukb, zmaps, csf, greedy }) {
+export async function nativeOutputs({ t1, t1Mask, affine, warpInverse, ukb, zmaps, csf, clamped, greedy }) {
   const rigidMatrix = rigidFromAffine(parseMatrix(affine), centerOfMass(t1Mask));
   const rigid = matrixText(rigidMatrix);
   const grids = viewGrids(t1Mask, rigidMatrix, ukb);
@@ -220,5 +224,16 @@ export async function nativeOutputs({ t1, t1Mask, affine, warpInverse, ukb, zmap
       viewCsf = { csfError: error?.message ?? String(error) };
     }
   }
-  return { rigid, view: { t1: clipped, ukbVoxel, zmaps: view, ...viewCsf }, native: { zmaps: native } };
+  // Display only too, resampled as the CSF is.
+  let viewClamped = {};
+  if (clamped) {
+    try {
+      const resliced = {};
+      for (const [marker, mask] of Object.entries(clamped)) resliced[marker] = await readVolume(reslice(greedy, grids.zmap, f32(mask), viewToUkb, "LINEAR"));
+      viewClamped = { clamped: resliced };
+    } catch (error) {
+      viewClamped = { clampedError: error?.message ?? String(error) };
+    }
+  }
+  return { rigid, view: { t1: clipped, ukbVoxel, zmaps: view, ...viewCsf, ...viewClamped }, native: { zmaps: native } };
 }

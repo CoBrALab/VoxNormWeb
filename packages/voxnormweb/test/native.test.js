@@ -124,7 +124,9 @@ test("nativeOutputs puts a z-map's cluster where the transforms send it, with th
   for (let dz = -3; dz <= 3; dz++) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
     csf.data[peak[0] + dx + ux * (peak[1] + dy + uy * (peak[2] + dz))] = 0.8;
   }
-  const out = await nativeOutputs({ t1, t1Mask, affine: matrixText(affine), warpInverse: identityWarp(ukb), ukb, zmaps: { FA: zmap }, csf, greedy });
+  // FA clamped (1) in the same block, 0 elsewhere.
+  const clamped = { FA: { ...csf, data: csf.data.map((v) => (v > 0 ? 1 : 0)) } };
+  const out = await nativeOutputs({ t1, t1Mask, affine: matrixText(affine), warpInverse: identityWarp(ukb), ukb, zmaps: { FA: zmap }, csf, clamped, greedy });
   const peakMm = apply4(affine, apply4(ukb.affine, peak)); // the cluster's centre in the T1
   const argmax = (volume) => {
     let best = 0;
@@ -158,11 +160,16 @@ test("nativeOutputs puts a z-map's cluster where the transforms send it, with th
   };
   assert.ok(Math.abs(at(out.view.csf, viewMm) - 0.8) < 1e-4, `CSF ${at(out.view.csf, viewMm)} at the cluster`);
   assert.equal(Math.min(...out.view.csf.data), 0);
+  // The clamped mask, resampled the same way: 1 at the cluster, 0 far from it.
+  const viewClamped = out.view.clamped.FA;
+  assert.deepEqual([viewClamped.dims, viewClamped.affine], [out.view.zmaps.FA.dims, out.view.zmaps.FA.affine]);
+  assert.ok(Math.abs(at(viewClamped, viewMm) - 1) < 1e-4, `clamped ${at(viewClamped, viewMm)} at the cluster`);
+  assert.equal(Math.min(...viewClamped.data), 0);
   // The view's T1 keeps the brain's values (50 + x) and the background is clipped at 0.
   assert.ok(Math.max(...out.view.t1.data) <= 100 && Math.min(...out.view.t1.data) >= 0);
 });
 
-test("nativeOutputs still gives the z-maps when the CSF is missing or cannot be resliced", { skip: !existsSync(GREEDY) && "no vendored greedy" }, async () => {
+test("nativeOutputs still gives the z-maps when the CSF or clamped masks are missing or cannot be resliced", { skip: !existsSync(GREEDY) && "no vendored greedy" }, async () => {
   const { loadGreedySingleThread } = await import(GREEDY.href);
   const greedy = await loadGreedySingleThread();
   const { t1, t1Mask, ukb, affine } = subject();
@@ -173,10 +180,14 @@ test("nativeOutputs still gives the z-maps when the CSF is missing or cannot be 
   assert.ok(without.view.zmaps.FA && without.native.zmaps.FA);
   assert.equal(without.view.csf, undefined);
   assert.equal(without.view.csfError, undefined);
+  assert.equal(without.view.clamped, undefined);
+  assert.equal(without.view.clampedError, undefined);
   // A CSF that cannot be resliced (a volume with no voxel data): the z-maps, and why there is no CSF.
   const broken = { ...ukb, data: null };
-  const out = await nativeOutputs({ ...base, csf: broken });
+  const out = await nativeOutputs({ ...base, csf: broken, clamped: { FA: broken } });
   assert.deepEqual([out.view.zmaps.FA.dims, out.native.zmaps.FA.dims], [without.view.zmaps.FA.dims, without.native.zmaps.FA.dims]);
   assert.equal(out.view.csf, undefined);
   assert.equal(typeof out.view.csfError, "string");
+  assert.equal(out.view.clamped, undefined);
+  assert.equal(typeof out.view.clampedError, "string");
 });

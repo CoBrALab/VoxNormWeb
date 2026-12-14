@@ -1,5 +1,6 @@
 // DOM-independent app configuration (unit-tested under Node). Input
 // interpretation shared with the command line is in @neurodesk/voxnormweb.
+import { covariateBit } from "@neurodesk/voxnormweb";
 
 export const APP = Object.freeze({
   id: "voxnormweb",
@@ -38,6 +39,34 @@ export const CSF_HIDE_THRESHOLD = 0.5;
  */
 export function outsideCsf(valid: ArrayLike<number>, csf: ArrayLike<number>): Uint8Array {
   return Uint8Array.from({ length: valid.length }, (_, v) => (valid[v] && !(csf[v] > CSF_HIDE_THRESHOLD) ? 1 : 0));
+}
+
+/** The kernel's `outside` bits of the tissue covariates (CSF or WM): what the viewer's Hide clamped box hides (issue #39). Age is left out. */
+export const TISSUE_CLAMP_BITS = covariateBit("probCSF") | covariateBit("probWM");
+
+/**
+ * The voxels the viewer's Hide clamped box hides: 1 where a voxel is `shown` and the kernel clamped its CSF or WM
+ * probability (`outside`, covariateBit bits, in the same voxel order), else 0. Display only.
+ */
+export function tissueClamped(shown: ArrayLike<number>, outside: ArrayLike<number>): Uint8Array {
+  return Uint8Array.from({ length: shown.length }, (_, v) => (shown[v] && outside[v] & TISSUE_CLAMP_BITS ? 1 : 0));
+}
+
+/** The readout's words for a voxel's `outside` bits: which tissue covariates were clamped there, or "" for none. */
+export function clampedText(bits: number): string {
+  const names = [["probCSF", "CSF"], ["probWM", "WM"]].filter(([name]) => bits & covariateBit(name as "probCSF" | "probWM")).map(([, label]) => label);
+  return names.length ? `${names.join(" and ")} clamped` : "";
+}
+
+/** A raw run's view voxel is hidden by Hide clamped when more than this share of it comes from clamped UKB voxels (as CSF_HIDE_THRESHOLD for the CSF). */
+export const CLAMPED_HIDE_THRESHOLD = 0.5;
+
+/**
+ * The voxels the Hide clamped box hides on a raw run's view grid: 1 where a voxel is `shown` and
+ * `share`, the clamped mask resampled linearly onto that grid, is above CLAMPED_HIDE_THRESHOLD; else 0.
+ */
+export function clampedOnView(shown: ArrayLike<number>, share: ArrayLike<number>): Uint8Array {
+  return Uint8Array.from({ length: shown.length }, (_, v) => (shown[v] && share[v] > CLAMPED_HIDE_THRESHOLD ? 1 : 0));
 }
 
 /** The default thread budget for raw-data preprocessing (at most what the device reports). */

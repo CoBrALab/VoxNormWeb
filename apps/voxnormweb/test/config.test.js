@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine } from "../src/config.ts";
+import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, CLAMPED_HIDE_THRESHOLD, TISSUE_CLAMP_BITS, clampedOnView, clampedText, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "../src/config.ts";
 import { STEPS } from "@neurodesk/voxnormweb/pipeline";
 
 test("the log has one line per raw step as it starts, and one for the whole DWI correction", () => {
@@ -46,4 +46,24 @@ test("the viewer hides scored voxels whose CSF probability is above the threshol
   const valid = Uint8Array.from([1, 1, 1, 1, 0, 1]);
   const csf = Float64Array.from([0, 0.5, 0.51, 1, 0, Number.NaN]);
   assert.deepEqual([...outsideCsf(valid, csf)], [1, 1, 0, 0, 0, 1]);
+});
+
+test("Hide clamped hides shown voxels where CSF or WM was clamped, not age alone", () => {
+  // Kernel bits: 1 age, 2 CSF, 4 WM.
+  assert.equal(TISSUE_CLAMP_BITS, 6);
+  const shown = Uint8Array.from([1, 1, 1, 1, 1, 0, 1]);
+  const outside = Uint8Array.from([0, 1, 2, 4, 7, 6, 3]);
+  assert.deepEqual([...tissueClamped(shown, outside)], [0, 0, 1, 1, 1, 0, 1]);
+  assert.equal(clampedText(0), "");
+  assert.equal(clampedText(1), "", "age alone is not named");
+  assert.equal(clampedText(2), "CSF clamped");
+  assert.equal(clampedText(4), "WM clamped");
+  assert.equal(clampedText(7), "CSF and WM clamped");
+});
+
+test("raw mode hides shown view voxels made mostly of clamped UKB voxels", () => {
+  assert.equal(CLAMPED_HIDE_THRESHOLD, 0.5);
+  const shown = Uint8Array.from([1, 1, 1, 1, 0, 1]);
+  const share = Float32Array.from([0, 0.5, 0.51, 1, 1, Number.NaN]);
+  assert.deepEqual([...clampedOnView(shown, share)], [0, 0, 1, 1, 0, 0]);
 });

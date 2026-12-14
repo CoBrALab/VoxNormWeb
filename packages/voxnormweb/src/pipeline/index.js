@@ -16,7 +16,7 @@ import { B0_THRESHOLD, firstB0, gradientText, padOddSlices, parseBvals, parseBve
 import { cropForSynthseg, planSynthsegCrop, SYNTHSEG_BYTES_PER_VOXEL, normalizeT1, reorientToStd } from "./t1.js";
 import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, voxelCount, withData, writeNifti } from "./volume.js";
 
-export { readVolume, writeNifti } from "./volume.js";
+export { readVolume, withData, writeNifti } from "./volume.js";
 export { nativeOutputs } from "./native.js";
 
 /**

@@ -143,18 +143,24 @@ export interface NativeResult {
     csf?: Uint8Array;
     /** Why there is no `csf`, if one was given and could not be read or resliced. */
     csfError?: string;
+    /** Marker → the share of clamped UKB voxels (CSF or WM) in each voxel of the z-maps' view grid (linear), which the viewer can hide them by. */
+    clamped?: Record<string, Uint8Array>;
+    /** Why there is no `clamped`, if it was given and could not be resliced. */
+    clampedError?: string;
   };
   /** Marker → z-map at 2 mm on the T1's orientation and extent (.nii.gz, z-score intent). */
   native: { zmaps: Record<string, Uint8Array> };
 }
 
 /** Takes the scored z-maps (marker → NIfTI bytes on the UKB 2 mm grid) back to the T1 in a worker. */
-export function runNativeWorker({ native, ukb, zmaps, csf, threads, signal }: {
+export function runNativeWorker({ native, ukb, zmaps, csf, clamped, threads, signal }: {
   native: NativeInputs;
   ukb: Uint8Array;
   zmaps: Record<string, Uint8Array>;
   /** The subject's CSF probability on the UKB grid (NIfTI bytes), if there is one: display only. */
   csf?: Uint8Array;
+  /** Marker → 1 where its CSF or WM probability was clamped, 0 elsewhere, in the UKB grid's voxel order: display only. */
+  clamped?: Record<string, Uint8Array>;
   threads: number;
   signal: AbortSignal;
 }): Promise<NativeResult> {
@@ -179,6 +185,6 @@ export function runNativeWorker({ native, ukb, zmaps, csf, threads, signal }: {
       finish();
       reject(new Error(event.message || "The native-view worker failed."));
     };
-    worker.postMessage({ greedyThreads: urls().greedyThreads, threads, native, ukb, zmaps, csf });
+    worker.postMessage({ greedyThreads: urls().greedyThreads, threads, native, ukb, zmaps, csf, clamped });
   });
 }
