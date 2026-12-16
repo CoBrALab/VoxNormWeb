@@ -263,7 +263,6 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
   const reverse = (affine, bval) => run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], affine, 50)), ...(bval === undefined ? {} : { reverseBval: bval }) });
   const shifted = RAS.map((row, r) => (r === 0 ? [row[0], row[1], row[2], row[3] + 1] : row));
   for (const [affine, bval, message] of [
-    [shifted, undefined, /not on the series' grid/],
     [RAS, "   \n", /reverse-PE image's bval file lists no b-values/],
     [RAS, "nan", /not a non-negative number/],
     [RAS, "1000", /no volume with b < 50/],
@@ -273,6 +272,13 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
     await assert.rejects(done, message);
     assert.deepEqual(calls, {});
   }
+  // Another size is refused; a shifted affine on the same voxels is taken voxel for voxel (as topup).
+  const other = run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 2], RAS, 50)) });
+  await assert.rejects(other.done, /dimensions \(6×6×2\) differ from the series' \(6×6×4\)/);
+  assert.deepEqual(other.calls, {});
+  const moved = reverse(shifted, "0\n");
+  await moved.done;
+  assert.equal(moved.calls.fieldFromReverse, 1);
 });
 
 test("runRawPipeline on one shell fits DTI only and gives FA and MD in UK Biobank space", async () => {
@@ -409,7 +415,18 @@ test("SyN-SDC gets the T1 after N4 and the Rician denoise, not the N4 T1 alone",
   assert.ok(t1.data.every((v) => v === 7), "fieldFromT1's T1 is the denoised one");
 });
 
-test("runRawPipeline uses one fixed readout time for the field and for eddy's acqp", async () => {
+test("runRawPipeline uses one readout time for the field and for eddy's acqp: 0.05 s without the sidecar's", async () => {
+  for (const [given, used] of [[undefined, 0.05], [0, 0.05], [Number.NaN, 0.05], [0.0632499, 0.0632499]]) {
+    const { inputs, templates, tools } = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n", totalReadoutTime: given });
+    let readout = null;
+    const { fieldFromReverse } = tools;
+    tools.fieldFromReverse = async (options) => {
+      readout = options.totalReadoutTime;
+      return fieldFromReverse(options);
+    };
+    await runRawPipeline({ inputs, templates, tools });
+    assert.equal(readout, used, String(given));
+  }
   const { inputs, templates, tools } = mockRun({ correction: "syn" });
   let fieldReadout = null;
   let acqp = null;

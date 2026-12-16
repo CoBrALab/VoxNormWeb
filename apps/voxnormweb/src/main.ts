@@ -1024,6 +1024,8 @@ async function guardedRun(cov: Covariates, signal?: AbortSignal, raw?: RawContex
 const rawMode = () => ($("modeRaw") as HTMLInputElement).checked;
 let rawPicked: File[] = [];
 let rawFiles: RawFiles | null = null;
+/** The series' sidecar's TotalReadoutTime (s), or null: the pipeline then uses 0.05 s, silently. */
+let rawReadout: number | null = null;
 const rawSettings = () => ({
   direction: ($("peDirection") as HTMLSelectElement).value,
   correction: ($("correction") as HTMLSelectElement).value as Correction,
@@ -1069,6 +1071,7 @@ async function loadRaw(files: File[]) {
   const counts = new Map<File, number>();
   for (const file of all) if (/\.bval$/i.test(file.name)) counts.set(file, (await file.text()).trim().split(/\s+/).filter(Boolean).length);
   const sorted = sortRawFiles(all, counts);
+  if (!sorted.sidecar) rawReadout = null;
   if (sorted.sidecar && sorted.sidecar !== rawFiles?.sidecar) {
     let sidecar: Record<string, unknown> | null = null;
     try {
@@ -1076,7 +1079,8 @@ async function loadRaw(files: File[]) {
     } catch {
       status(`${sorted.sidecar.name} is not valid JSON; enter the acquisition fields`, true);
     }
-    const { direction } = acquisitionFromSidecar(sidecar);
+    const { direction, totalReadoutTime } = acquisitionFromSidecar(sidecar);
+    rawReadout = totalReadoutTime;
     if (direction !== null) ($("peDirection") as HTMLSelectElement).value = direction;
   }
   if (sorted.dwi !== rawFiles?.dwi || sorted.reverse !== rawFiles?.reverse) ($("correction") as HTMLSelectElement).value = defaultCorrection(sorted);
@@ -1112,6 +1116,7 @@ function clearRaw() {
   if (running) return; // e.g. the status-bar Undo after a page drop, during a run
   rawPicked = [];
   rawFiles = null;
+  rawReadout = null;
   ($("peDirection") as HTMLSelectElement).value = "";
   $("rawFileList").hidden = true;
   $("rawFileList").textContent = "";
@@ -1158,6 +1163,7 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
         bval: await files.bval!.text(),
         bvec: await files.bvec!.text(),
         phaseEncodingDirection: settings.direction,
+        ...(rawReadout !== null ? { totalReadoutTime: rawReadout } : {}),
         correction: settings.correction,
         ...(settings.correction === "reverse" && files.reverse ? { reverseB0: await bytes(files.reverse), ...(files.reverseBval ? { reverseBval: await files.reverseBval.text() } : {}) } : {}),
       },

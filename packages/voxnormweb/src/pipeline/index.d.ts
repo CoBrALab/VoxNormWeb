@@ -15,8 +15,10 @@ export function reversePairAcqparams(phaseEncodingDirection: string, totalReadou
 export type Correction = "reverse" | "syn" | "none";
 /** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];
-/** The total readout time (s) of every series: field estimation and eddy both use it, so it does not change the maps. */
+/** The total readout time (s) when the sidecar gives none: field estimation and eddy both use it, so it does not change the maps. */
 export const READOUT_TIME: number;
+/** `value` when it is a positive number of seconds, else READOUT_TIME. */
+export function readoutTime(value: unknown): number;
 
 export interface RawInputs {
   /** NIfTI bytes. */
@@ -27,6 +29,8 @@ export interface RawInputs {
   bvec: string;
   /** BIDS code: i, i-, j, j-, k or k-. */
   phaseEncodingDirection: string;
+  /** The sidecar's TotalReadoutTime (s); READOUT_TIME when absent or not a positive number. */
+  totalReadoutTime?: number;
   correction: Correction;
   /** NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used). */
   reverseB0?: Uint8Array;

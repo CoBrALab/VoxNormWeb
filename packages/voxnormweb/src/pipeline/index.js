@@ -48,14 +48,14 @@ export const withoutElapsed = (line) => String(line).replace(/^(\[\s*\d+(\.\d+)?
 const MARKER_MAPS = Object.freeze(["FA", "MD", "ICVF", "OD"]);
 /** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS = Object.freeze(["reverse", "syn", "none"]);
-/** How far (mm) the reverse-PE image's affine may stray from the series' before it counts as another grid. */
-const GRID_TOLERANCE = 1e-3;
 /**
- * The total readout time (s), the same for every series. Field estimation divides by it and eddy's
- * acqp multiplies by it again, so any one value used for both gives the same correction (#27);
- * only the field_hz intermediate's units depend on it.
+ * The total readout time (s) when the sidecar gives none. Field estimation divides by the readout
+ * time and eddy's acqp multiplies by it again, so any one value used for both gives the same
+ * correction (#27); only the field_hz intermediate's units depend on it. Hence no warning.
  */
 export const READOUT_TIME = 0.05;
+/** The readout time to use: `value` when it is a positive number of seconds, else READOUT_TIME. */
+export const readoutTime = (value) => (Number.isFinite(value) && value > 0 ? value : READOUT_TIME);
 const MATRIX_IDENTITY = "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -101,8 +101,8 @@ export async function nmDenoise(volume, mask, denoise) {
  * Runs the whole pipeline. Every input is checked before the first tool runs.
  * @param inputs.t1 NIfTI bytes
  * @param inputs.dwi NIfTI bytes; inputs.bval, inputs.bvec FSL text
- * @param inputs.phaseEncodingDirection BIDS code (i, i-, j, j-, k, k-); the total readout time is
- *   always READOUT_TIME
+ * @param inputs.phaseEncodingDirection BIDS code (i, i-, j, j-, k, k-)
+ * @param inputs.totalReadoutTime optional, the sidecar's TotalReadoutTime (s); READOUT_TIME without one
  * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used)
  * @param inputs.reverseBval optional bval text for the reverse image (without it, its frame 0 is taken as the b0)
  * @param inputs.correction required: "reverse" | "syn" | "none" (CORRECTIONS)
@@ -129,7 +129,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   // --- Inputs: every check before the first tool runs ---
   if (!CORRECTIONS.includes(inputs.correction)) throw new Error(`Susceptibility correction "${inputs.correction}" is not one of ${CORRECTIONS.join(", ")}.`);
   const pe = inputs.phaseEncodingDirection;
-  const readout = READOUT_TIME;
+  const readout = readoutTime(inputs.totalReadoutTime);
   peVector(pe);
   const raw = await readVolume(inputs.dwi);
   const { bvals, bvecs } = parseGradients(inputs.bval, inputs.bvec, raw.frames);
@@ -331,13 +331,17 @@ export async function faInT1(fa, rigid, t1, t1Mask, tools) {
 }
 
 /**
- * The reverse-PE image's first b0 (frame 0 without a bval text), padded as the series is. Throws
- * unless it is on the series' grid (dims and affine) and its bval text, when given, fits it.
+ * The reverse-PE image's first b0 (frame 0 without a bval text), padded as the series is, taken
+ * voxel for voxel on the series' grid. Throws unless it has the series' dimensions and its bval
+ * text, when given, fits it. Its affine is not compared: as VoxNorm's topup stacks the two b0s, a
+ * head that moved between the scans (affines a few mm apart in ADNI) is left to B-spline PE-polar's
+ * rigid motion estimate (#46).
  */
 export function reverseFirstB0(reverseRaw, bvalText, dwi) {
   const reverse = padOddSlices(reverseRaw);
-  const sameGrid = reverse.dims.every((d, a) => d === dwi.dims[a]) && reverse.affine.every((row, r) => row.every((v, c) => Math.abs(v - dwi.affine[r][c]) <= GRID_TOLERANCE));
-  if (!sameGrid) throw new Error("The reverse-PE image is not on the series' grid (its dimensions or orientation differ).");
+  if (!reverse.dims.every((d, a) => d === dwi.dims[a])) {
+    throw new Error(`The reverse-PE image's dimensions (${reverse.dims.join("×")}) differ from the series' (${dwi.dims.join("×")}).`);
+  }
   const bvals = bvalText == null ? null : parseBvals(bvalText, "The reverse-PE image's bval file");
   if (bvals && bvals.length !== reverse.frames) throw new Error(`The reverse-PE image has ${reverse.frames} volumes but its bval file lists ${bvals.length}.`);
   const k = bvals ? firstB0(bvals) : 0;

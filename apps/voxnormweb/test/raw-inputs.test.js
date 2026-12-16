@@ -37,9 +37,10 @@ test("without a reverse image the correction is SyN-SDC, and two unnamed images 
 });
 
 test("the sidecar gives the direction only when valid, and never a readout time", () => {
-  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "j-", TotalReadoutTime: 0.05 }), { direction: "j-" });
-  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "y" }), { direction: null });
-  assert.deepEqual(acquisitionFromSidecar(null), { direction: null });
+  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "j-", TotalReadoutTime: 0.0632499 }), { direction: "j-", totalReadoutTime: 0.0632499 });
+  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "y", TotalReadoutTime: 0 }), { direction: null, totalReadoutTime: null });
+  assert.deepEqual(acquisitionFromSidecar({ PhaseEncodingDirection: "j", TotalReadoutTime: "0.05" }), { direction: "j", totalReadoutTime: null });
+  assert.deepEqual(acquisitionFromSidecar(null), { direction: null, totalReadoutTime: null });
 });
 
 test("a run lists what it still needs", () => {

@@ -129,7 +129,6 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
         api: pepolarGlue,
         image: pair,
         acqparams: reversePairAcqparams(phaseEncodingDirection, totalReadoutTime),
-        onLog: (line) => /: done after|^resampling/.test(line) && onLog(`B-spline PE-polar: ${line}`),
       });
       return (await readVolume(out.field)).data;
     },

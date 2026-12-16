@@ -29,9 +29,9 @@ Terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
 
 Drop or pick, in one go or in turn (for example `anat/`, then `dwi/`):
 
-- the DWI series with its `.bval`, `.bvec` and BIDS `.json` (the phase-encoding direction comes from the sidecar, or is entered by hand). There is no readout-time field: the pipeline always uses 0.05 s, because field estimation divides by the readout time and eddy multiplies by it again, so it does not change the maps ([#27](https://github.com/CoBrALab/VoxNormWeb/issues/27));
+- the DWI series with its `.bval`, `.bvec` and BIDS `.json` (the phase-encoding direction comes from the sidecar, or is entered by hand). There is no readout-time field: the pipeline takes the sidecar's `TotalReadoutTime`, or 0.05 s without one, and gives no warning, because field estimation divides by the readout time and eddy multiplies by it again, so it does not change the maps ([#27](https://github.com/CoBrALab/VoxNormWeb/issues/27));
 - a T1-weighted image (`*_T1w`, or the one other image);
-- optionally a reverse phase-encoding image: a second, shorter series with its `.bval`, or a BIDS field map `*_epi` (its first volume is the b0). It must be on the series' grid.
+- optionally a reverse phase-encoding image: a second, shorter series with its `.bval`, or a BIDS field map `*_epi` (its first volume is the b0). It must have the series' dimensions; it is taken voxel for voxel, as VoxNorm's topup does, and a head moved between the scans is left to B-spline PE-polar's motion estimate.
 
 The viewer shows the T1 as soon as it is uploaded. The page runs [`runRawPipeline`](../../packages/voxnormweb/src/pipeline/index.js) in a worker, with each neurodesk package's browser build as its tools (`src/raw/browser-tools.js`), then scores the maps it makes as in maps mode. Then [`nativeOutputs`](../../packages/voxnormweb/src/pipeline/native.js) (in `src/raw/native-worker.js`) takes the z-maps back to the subject's T1 through the inverse of the registration: affine⁻¹, then the inverse SVF warp ([#29](https://github.com/CoBrALab/VoxNormWeb/issues/29)).
 

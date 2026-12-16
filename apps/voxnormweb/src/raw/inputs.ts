@@ -71,12 +71,15 @@ export function addRawFiles(previous: File[], added: File[]): File[] {
 }
 
 /**
- * The phase-encoding direction a BIDS sidecar gives, if any. Its TotalReadoutTime is not read: the
- * pipeline uses one fixed value, which does not change the maps (READOUT_TIME, #27).
+ * The phase-encoding direction and TotalReadoutTime (s) a BIDS sidecar gives, each null when absent
+ * or invalid. Without a readout time the pipeline uses 0.05 s, which does not change the maps
+ * (READOUT_TIME, #27), so nothing asks for one.
  */
-export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null): { direction: string | null } {
+export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null): { direction: string | null; totalReadoutTime: number | null } {
   const direction = typeof sidecar?.PhaseEncodingDirection === "string" && (PE_DIRECTIONS as readonly string[]).includes(sidecar.PhaseEncodingDirection) ? sidecar.PhaseEncodingDirection : null;
-  return { direction };
+  const readout = sidecar?.TotalReadoutTime;
+  const totalReadoutTime = typeof readout === "number" && Number.isFinite(readout) && readout > 0 ? readout : null;
+  return { direction, totalReadoutTime };
 }
 
 /** The correction to use: a reverse-PE image gives B-spline PE-polar, otherwise SyN-SDC with the T1. */

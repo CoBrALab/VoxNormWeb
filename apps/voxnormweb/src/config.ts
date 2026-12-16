@@ -20,12 +20,12 @@ export const Z_LIMIT_RANGE = Object.freeze({ min: 0.5, max: 20 });
 
 /**
  * The technical log's line for a raw-pipeline step as it starts, or null for none. Each step is
- * logged by its label, except the DWI correction: one line when the susceptibility field starts
- * (naming the field only when there is one), none when shoreline starts.
+ * logged by its label, except the DWI steps: one line for the susceptibility field (none when the
+ * correction is off; the field tools add no lines of their own) and one when shoreline starts.
  */
 export function stepLogLine(id: string, label: string, correction: string): string | null {
-  if (id === "dwi-correct") return null;
-  if (id === "dwi-field") return `DWI correction (${correction === "none" ? "" : "susceptibility field, "}eddy currents, outliers)`;
+  if (id === "dwi-field") return correction === "none" ? null : "DWI susceptibility field estimation";
+  if (id === "dwi-correct") return "DWI correction (eddy currents, outliers)";
   return label;
 }
 
