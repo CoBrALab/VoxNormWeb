@@ -5,6 +5,8 @@
 //                   and wasm-pack (the Pages workflow installs them)
 //   greedy-wasm/    greedy's threaded build (packages/greedy/wasm, gitignored upstream), built the
 //                   same way when missing; with wasm-bindgen-rayon's worker helper beside it
+//   pepolar-wasm/   B-spline PE-polar's two builds (packages/pepolar/wasm, gitignored upstream),
+//                   built the same way when missing
 //   bet/            BET's WebAssembly
 import { access, cp, mkdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -42,4 +44,5 @@ async function stageWasm(name, specifier, files) {
 
 await stageWasm("shoreline-wasm", "@neurodesk/shoreline", ["single", "threads"].flatMap((build) => [`${build}/shoreline_wasm.js`, `${build}/shoreline_wasm_bg.wasm`]));
 // Threads > 1 load greedy's threaded build by URL; one thread runs the bundled single-threaded build.
+await stageWasm("pepolar-wasm", "@neurodesk/pepolar", ["single", "threads"].flatMap((build) => [`${build}/pepolar_wasm.js`, `${build}/pepolar_wasm_bg.wasm`]));
 await stageWasm("greedy-wasm", "@neurodesk/greedy", ["greedy_rs_wasm.js", "greedy_rs_wasm_bg.wasm"]);

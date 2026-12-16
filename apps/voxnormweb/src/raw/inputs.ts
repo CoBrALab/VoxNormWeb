@@ -79,7 +79,7 @@ export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null):
   return { direction };
 }
 
-/** The correction to use: a reverse-PE image gives PyHySCO, otherwise SyN-SDC with the T1. */
+/** The correction to use: a reverse-PE image gives B-spline PE-polar, otherwise SyN-SDC with the T1. */
 export function defaultCorrection(files: RawFiles): Correction {
   return files.reverse ? "reverse" : "syn";
 }

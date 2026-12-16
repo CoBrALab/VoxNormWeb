@@ -2,15 +2,18 @@
 // run one after another, so each tool may use the whole budget, within its own limits:
 //   SynthStrip   ONNX Runtime's WebAssembly threads
 //   shoreline    rayon threads, at most shoreline's MAX_THREADS (its gain flattens beyond 8)
+//   pepolar      B-spline PE-polar's rayon threads, at most its MAX_THREADS (8, as upstream's sdc app)
 //   greedy       rayon threads, at most 8 as upstream's greedy app (1 runs the single-threaded build);
 //                the T1-to-UKB registrations and SyN-SDC's
 //   denoise      DenoiseImage slabs at once (denoise-slabs.js), one single-threaded module each
 //   noddi        NODDI chunk workers: plain workers, so they need no cross-origin isolation
 // Every tool but the NODDI workers is WebAssembly linked with threads (shared memory), which needs
 // SharedArrayBuffer, so without cross-origin isolation they get 1. The DTI fit (niimath dtifit),
-// N4, BET and PyHySCO always run on 1 thread (N4: the pinned ITK-Wasm toolchain builds ITK
-// without threads), as do SyN-SDC's N4 (of the mean b0), field fit and unwarp;
+// N4, and BET always run on 1 thread (N4: its threaded ITK build gives results that depend on the
+// thread count, while one thread matches ANTs byte for byte), as do SyN-SDC's N4 (of the mean
+// b0), field fit and unwarp;
 // MindGrab's CPU backend (SyN-SDC's EPI mask) sizes its own pool from the device.
+import { MAX_THREADS as PEPOLAR_MAX_THREADS } from "@neurodesk/pepolar";
 import { MAX_THREADS as SHORELINE_MAX_THREADS } from "@neurodesk/shoreline";
 
 /** Upstream's greedy app's pool cap (packages/greedy loadGreedy); the threaded build's memory is capped at 2 GiB. */
@@ -19,8 +22,8 @@ const GREEDY_MAX_THREADS = 8;
 /**
  * @param {{ threads: number, isolated: boolean }} options the budget (a positive integer) and
  *   whether threaded WebAssembly can run (crossOriginIsolated and SharedArrayBuffer)
- * @returns {{ budget: number, isolated: boolean, synthstrip: number, shoreline: number, greedy: number,
- *   denoise: number, noddi: number }}
+ * @returns {{ budget: number, isolated: boolean, synthstrip: number, pepolar: number, shoreline: number,
+ *   greedy: number, denoise: number, noddi: number }}
  */
 export function threadPlan({ threads, isolated }) {
   const budget = Number.isInteger(threads) && threads >= 1 ? threads : 1;
@@ -29,6 +32,7 @@ export function threadPlan({ threads, isolated }) {
     budget,
     isolated,
     synthstrip: shared,
+    pepolar: Math.min(shared, PEPOLAR_MAX_THREADS),
     shoreline: Math.min(shared, SHORELINE_MAX_THREADS),
     greedy: Math.min(shared, GREEDY_MAX_THREADS),
     denoise: shared,
@@ -41,10 +45,11 @@ export function describePlan(plan) {
   const parts = [
     `SynthStrip ${plan.synthstrip}`,
     `DenoiseImage slabs ${plan.denoise}`,
+    `B-spline PE-polar ${plan.pepolar}`,
     `shoreline ${plan.shoreline}`,
     `NODDI fit workers ${plan.noddi}`,
     `greedy ${plan.greedy}`,
   ];
   const note = plan.isolated ? "" : " (the page is not cross-origin isolated, so threaded WebAssembly runs on 1 thread)";
-  return `Threads: ${plan.budget}${note}: ${parts.join(", ")}; N4, BET, PyHySCO, the DTI fit, and SyN-SDC's N4, field fit and unwarp use 1`;
+  return `Threads: ${plan.budget}${note}: ${parts.join(", ")}; N4, BET, the DTI fit, and SyN-SDC's N4, field fit and unwarp use 1`;
 }

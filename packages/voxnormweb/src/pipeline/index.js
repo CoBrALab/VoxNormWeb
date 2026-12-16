@@ -3,7 +3,8 @@
 // Every tool is injected, so the same steps run in Node (validation) and in browser workers.
 //
 // Known departures from VoxNorm, kept here so the validation report can cite them:
-//   - susceptibility field from PyHySCO (reverse-PE b0) or SyN-SDC (T1), not topup or SynB0-DISCO;
+//   - susceptibility field from B-spline PE-polar (reverse-PE b0; a clean-room estimator of topup's
+//     model, Andersson et al. 2003) or SyN-SDC (T1), not topup or SynB0-DISCO;
 //   - in the browser, SynthSeg on a brain-sized crop (cropForSynthseg; CSF r 0.993–0.999 with mri_synthseg);
 //     tools may also run SynthSeg at a coarser voxel size (synthsegVoxelSizeMm, for testing on devices
 //     with small GPU buffers), which does not reproduce a01's tissue maps;
@@ -17,6 +18,7 @@ import { cropForSynthseg, planSynthsegCrop, SYNTHSEG_BYTES_PER_VOXEL, normalizeT
 import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, voxelCount, withData, writeNifti } from "./volume.js";
 
 export { readVolume, withData, writeNifti } from "./volume.js";
+export { reversePairAcqparams } from "./dwi.js";
 export { nativeOutputs } from "./native.js";
 
 /**
@@ -44,7 +46,7 @@ export const STEPS = Object.freeze([
 export const withoutElapsed = (line) => String(line).replace(/^(\[\s*\d+(\.\d+)?\s*s\]\s*)+/, "");
 
 const MARKER_MAPS = Object.freeze(["FA", "MD", "ICVF", "OD"]);
-/** The susceptibility corrections: from a reverse-PE b0 (PyHySCO), from the T1 (SyN-SDC), or none. */
+/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS = Object.freeze(["reverse", "syn", "none"]);
 /** How far (mm) the reverse-PE image's affine may stray from the series' before it counts as another grid. */
 const GRID_TOLERANCE = 1e-3;
@@ -177,7 +179,12 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   // --- DWI (d01–d05) ---
   const field = await step("dwi-field", async () => {
     if (inputs.correction === "reverse") {
-      return withData(dwi, await tools.fieldFromReverse({ image1: b0.data, image2: reverseB0.data, dims: dwi.dims, voxel: spacing(dwi.affine), phaseEncodingDirection: pe, totalReadoutTime: readout }));
+      // The series' first b0, then the reverse image's: the field is on the series' b0, as topup's on
+      // d01's first acqp row. Both images take the one readout time.
+      const pair = new Float32Array(2 * voxelCount(dwi));
+      pair.set(b0.data, 0);
+      pair.set(reverseB0.data, voxelCount(dwi));
+      return withData(dwi, await tools.fieldFromReverse({ pair: f32(withData(dwi, pair, 2)), phaseEncodingDirection: pe, totalReadoutTime: readout }));
     }
     if (inputs.correction === "syn") {
       // The T1 as preprocessed above (N4 and Rician DenoiseImage): SyN-SDC's tools take it as their

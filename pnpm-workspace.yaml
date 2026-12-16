@@ -16,6 +16,7 @@ packages:
   - "vendor/webapps/packages/n4"
   - "vendor/webapps/packages/noddi"
   - "vendor/webapps/packages/node-drivers"
+  - "vendor/webapps/packages/pepolar"
   - "vendor/webapps/packages/runtime-support"
   - "vendor/webapps/packages/sdc"
   - "vendor/webapps/packages/shoreline"

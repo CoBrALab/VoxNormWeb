@@ -19,6 +19,7 @@
     "@neurodesk/hmc-registration": "workspace:*",
     "@neurodesk/n4": "workspace:*",
     "@neurodesk/noddi": "workspace:*",
+    "@neurodesk/pepolar": "workspace:*",
     "@neurodesk/voxnormweb": "workspace:*",
     "@neurodesk/runtime-support": "workspace:*",
     "@neurodesk/sdc": "workspace:*",

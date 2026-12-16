@@ -139,3 +139,14 @@ export function peVector(code) {
   vector["ijk".indexOf(match[1])] = match[2] ? -1 : 1;
   return vector;
 }
+
+/**
+ * B-spline PE-polar's acquisition parameters for fieldFromReverse's pair: one line per volume,
+ * "px py pz readout" in the file's voxel axes (@neurodesk/pepolar's acqparamsText, without FSL's
+ * x flip), the series' direction first and the opposite one second.
+ */
+export function reversePairAcqparams(code, readout) {
+  if (!(Number.isFinite(readout) && readout > 0)) throw new Error(`The total readout time must be a positive number of seconds, not ${readout}.`);
+  const vector = peVector(code);
+  return `${vector.join(" ")} ${readout}\n${vector.map((v) => (v ? -v : 0)).join(" ")} ${readout}\n`;
+}

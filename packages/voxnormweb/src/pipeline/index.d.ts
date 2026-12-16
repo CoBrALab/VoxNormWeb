@@ -10,8 +10,10 @@ export type StepId = "t1-mask" | "t1-n4" | "t1-denoise" | "t1-segment" | "dwi-fi
 export const STEPS: ReadonlyArray<{ id: StepId; label: string; weight: number }>;
 /** A shoreline log line without the elapsed times it starts with ("[    2.7 s] done" → "done"). */
 export function withoutElapsed(line: string): string;
+/** B-spline PE-polar's acqparams text for fieldFromReverse's pair (file voxel axes): the series' direction, then the opposite. */
+export function reversePairAcqparams(phaseEncodingDirection: string, totalReadoutTime: number): string;
 export type Correction = "reverse" | "syn" | "none";
-/** The susceptibility corrections: from a reverse-PE b0 (PyHySCO), from the T1 (SyN-SDC), or none. */
+/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];
 /** The total readout time (s) of every series: field estimation and eddy both use it, so it does not change the maps. */
 export const READOUT_TIME: number;
@@ -59,8 +61,11 @@ export interface RawTools {
   /** P(GM), P(WM) and P(CSF) as NIfTI bytes on SynthSeg's grid. */
   synthseg(image: Uint8Array): Promise<{ gm: Uint8Array; wm: Uint8Array; csf: Uint8Array }>;
   bet(volume: Volume, fractionalIntensity: number): Promise<Float32Array>;
-  /** The field in Hz on the series' grid. */
-  fieldFromReverse(options: { image1: Float32Array; image2: Float32Array; dims: number[]; voxel: number[]; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
+  /**
+   * B-spline PE-polar; the field in Hz on the series' grid. `pair` is a two-frame NIfTI: the series' b0,
+   * then the reverse image's b0; `phaseEncodingDirection` is the series' (the reverse image has the opposite).
+   */
+  fieldFromReverse(options: { pair: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   /** SyN-SDC; `t1` is the T1 already N4-corrected and denoised, which it masks and clips without denoising it again. */
   fieldFromT1(options: { dwi: Uint8Array; bval: string; bvec: string; t1: Uint8Array; t1Mask: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   shoreline(options: { files: Record<string, Uint8Array | string>; args: string[] }): Promise<any>;

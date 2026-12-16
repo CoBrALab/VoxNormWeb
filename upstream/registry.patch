@@ -1,6 +1,6 @@
 diff --git a/.changeset/voxnormweb.md b/.changeset/voxnormweb.md
 new file mode 100644
-index 000000000..21664ab56
+index 000000000..ad8bd4278
 --- /dev/null
 +++ b/.changeset/voxnormweb.md
 @@ -0,0 +1,8 @@
@@ -9,14 +9,14 @@ index 000000000..21664ab56
 +"@neurodesk/voxnormweb": minor
 +---
 +
-+New app: VoxNormWeb scores one person's DTI and NODDI maps (FA, MD, ICVF, ISOVF, OD) against voxelwise normative models of the UK Biobank population and writes a z-score map for each, entirely in the browser. It starts from raw data (DWI with gradients and a T1, optionally a reverse phase-encoding image), preprocessed in the browser as VoxNorm does: SynthStrip, N4, denoising and SynthSeg; PyHySCO or SyN-SDC; shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. Or it starts from maps already on the template grid. It reads PCNtoolkit warped Bayesian linear regression models from an nmzarr (format 0.3) model store chosen by URL or local folder; their covariates are age and the person's CSF and white-matter probabilities. It checks that each map sits on the UK Biobank 2 mm template grid and scores with a float64 CPU kernel, as VoxNorm's apply mode scores a site it has never seen, so site effects are not removed. Outputs are NIfTI z-score images on the input grid, with a mask of the covariates clamped to the training range. The viewer can draw a z-map over an optional T1 or FLAIR background, with opacity rising with |z|.
++New app: VoxNormWeb scores one person's DTI and NODDI maps (FA, MD, ICVF, ISOVF, OD) against voxelwise normative models of the UK Biobank population and writes a z-score map for each, entirely in the browser. It starts from raw data (DWI with gradients and a T1, optionally a reverse phase-encoding image), preprocessed in the browser as VoxNorm does: SynthStrip, N4, denoising and SynthSeg; B-spline PE-polar or SyN-SDC; shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. Or it starts from maps already on the template grid. It reads PCNtoolkit warped Bayesian linear regression models from an nmzarr (format 0.3) model store chosen by URL or local folder; their covariates are age and the person's CSF and white-matter probabilities. It checks that each map sits on the UK Biobank 2 mm template grid and scores with a float64 CPU kernel, as VoxNorm's apply mode scores a site it has never seen, so site effects are not removed. Outputs are NIfTI z-score images on the input grid, with a mask of the covariates clamped to the training range. The viewer can draw a z-map over an optional T1 or FLAIR background, with opacity rising with |z|.
 +
 +`@neurodesk/voxnormweb` holds the store reader, the float64 kernel and the image I/O the app scores with, and a command line that runs them on a local model store folder: `voxnormweb --store STORE --age 72 --sex female --prob-csf probCSF.nii.gz --prob-wm probWM.nii.gz FA.nii.gz MD.nii.gz` writes the same files as the app, and `voxnormweb self-check` scores a generated store. It has no release yet; one follows the public model store.
 diff --git a/docs/architecture/offline-executables.md b/docs/architecture/offline-executables.md
-index 23180a2d7..4876ece2a 100644
+index 9004613ff..4b212634b 100644
 --- a/docs/architecture/offline-executables.md
 +++ b/docs/architecture/offline-executables.md
-@@ -114,6 +114,7 @@ Paths in this table are relative to the repository root. Existing implementation
+@@ -227,6 +227,7 @@ Paths in this table are relative to the repository root. Existing implementation
  | `mri2vid` | Volume-to-video conversion | `packages/mri2vid/bin/mri2vid.js` runs the app's readers, series selection and frame pipeline from `packages/mri2vid`, draws frames into buffers and encodes VP9 with libvpx (libav.js WebAssembly) into the app's muxers; `exes/node-cli` packages it for Linux x64, Windows x64 and macOS arm64. Its release check holds frame count, size, timing and key frames to the recorded Chromium videos. WebM frame PSNR compares with both recorded browser frames and rendered source; MP4 frame PSNR compares with rendered source. Windowing, rotation and stretching remain web-only; MP4 is VP9, not H.264. |
  | `reproin` | ReproIn DICOM to BIDS conversion | `reproinx` (rordenlab/reproin-rs) runs the app's Rust post-pass with native dcm2niix; reproin-rs builds and releases it. `packages/reproin/release.json` pins its release assets (`tag`, sha256, bytes), which Standalone links; `apps/reproin/validation/cli-check.mjs` compares its output with the web app's ZIP. The macOS binaries are unsigned (the instructions clear the quarantine flag); signing and notarization in reproin-rs remain a follow-up. |
  | `surfannotate` | No default batch equivalent | Manual surface ROI drawing and vertex selection. Excluded from this rollout. |
@@ -25,17 +25,16 @@ index 23180a2d7..4876ece2a 100644
  | `dicomview` | No default batch equivalent | Interactive DICOM browsing. Its batch steps already ship as command lines: dcm2niix for conversion and dicompare for protocol summaries and checks. |
  | `pipeline-builder` | No default batch equivalent | Writes NeuroFlow workflows rather than processing images. `neuroflow-mcp` validates and runs exported workflows from the command line. |
 diff --git a/registry/app-information.yml b/registry/app-information.yml
-index c4d880176..bf7bf47d8 100644
+index 5c51a9281..a241f592a 100644
 --- a/registry/app-information.yml
 +++ b/registry/app-information.yml
-@@ -4071,3 +4071,116 @@ apps:
-         title: NiiVue
-         reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
-         url: https://github.com/niivue/niivue
-+
+@@ -6644,3 +6644,115 @@ apps:
+         title: UC San Diego resting-state EEG beta coherence study
+         reference: "George JS, Strunk J, Mak-McCully R, Houser M, Poizner H, Aron AR. Dopaminergic therapy in Parkinson's disease decreases cortical beta band coherence in the resting state and increases cortical beta band power during executive control. NeuroImage: Clinical. 2013;3:261–270."
+         doi: 10.1016/j.nicl.2013.07.013
 +  voxnormweb:
 +    about:
-+      - "A normative model describes how a brain measure varies across a healthy population. This app scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a z-score map for each. It starts either from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image) or from maps already registered to the UK Biobank 2 mm template with the person's SynthSeg CSF and white-matter probability maps. From raw data it follows VoxNorm's preprocessing: SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with PyHySCO (reverse phase encoding) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
++      - "A normative model describes how a brain measure varies across a healthy population. This app scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a z-score map for each. It starts either from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image) or from maps already registered to the UK Biobank 2 mm template with the person's SynthSeg CSF and white-matter probability maps. From raw data it follows VoxNorm's preprocessing: SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with B-spline PE-polar (reverse phase encoding) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
 +    packages:
 +      - { name: zarrita, url: https://github.com/manzt/zarrita.js, role: model store reader (Zarr v3) }
 +      - { name: fflate, url: https://github.com/101arrowz/fflate, role: NIfTI compression }
@@ -43,7 +42,7 @@ index c4d880176..bf7bf47d8 100644
 +      - { name: SynthStrip (ONNX), url: https://github.com/freesurfer/freesurfer/tree/dev/mri_synthstrip, role: T1 brain mask }
 +      - { name: SynthSeg 2.0 (ONNX, WebGPU), url: https://github.com/BBillot/SynthSeg, role: tissue probabilities }
 +      - { name: ANTs N4 and DenoiseImage (WebAssembly), url: https://github.com/ANTsX/ANTs, role: T1 bias correction and denoising }
-+      - { name: PyHySCO 0.0.4 (WebAssembly port), url: https://github.com/ahjulian/PyHySCO, role: susceptibility correction with a reverse phase-encoding image }
++      - { name: dwi-pepolar (Rust and WebAssembly, clean-room), url: https://github.com/neurodesk/webapps/tree/main/exes/dwi/pepolar, role: "B-spline PE-polar: susceptibility field from a reverse phase-encoding image (Andersson et al. 2003)" }
 +      - { name: sdcflows 2.17.1 SyN-SDC (JavaScript and WebAssembly port), url: https://github.com/nipreps/sdcflows, role: susceptibility correction from the T1, with greedy registration (no distortion prior) }
 +      - { name: MindGrab (brainchop), url: https://github.com/neuroneural/brainchop, role: EPI brain mask for SyN-SDC }
 +      - { name: shoreline (Rust and WebAssembly), url: https://github.com/PennLINC/qsiprep, role: eddy-current and motion correction }
@@ -90,13 +89,13 @@ index c4d880176..bf7bf47d8 100644
 +        reference: "Billot B, Greve DN, Puonti O, et al. SynthSeg: Segmentation of brain MRI scans of any contrast and resolution without retraining. Medical Image Analysis. 2023;86:102789."
 +        doi: 10.1016/j.media.2023.102789
 +      - group: Distortion correction
-+        title: "PyHySCO"
-+        reference: "Julian A, Ruthotto L. PyHySCO: GPU-enabled susceptibility artifact distortion correction in seconds. 2024."
-+        url: https://arxiv.org/abs/2403.10706
++        title: "B-spline reverse phase-encoding field estimation"
++        reference: "Andersson JLR, Skare S, Ashburner J. How to correct susceptibility distortions in spin-echo echo-planar images: application to diffusion tensor imaging. NeuroImage. 2003;20(2):870\u2013888."
++        doi: 10.1016/S1053-8119(03)00336-7
 +      - group: Distortion correction
-+        title: "Hyperelastic susceptibility artifact correction"
-+        reference: "Ruthotto L, Kugel H, Olesch J, Fischer B, Modersitzki J, Burger M, Wolters CH. Diffeomorphic susceptibility artifact correction of diffusion-weighted magnetic resonance images. Physics in Medicine and Biology. 2012;57(18):5715\u20135731."
-+        doi: 10.1088/0031-9155/57/18/5715
++        title: "Cubic B-spline image interpolation"
++        reference: "Unser M. Splines: a perfect fit for signal and image processing. IEEE Signal Processing Magazine. 1999;16(6):22\u201338."
++        doi: 10.1109/79.799930
 +      - group: Distortion correction
 +        title: "SyN-SDC evaluation"
 +        reference: "Wang S, Peterson DJ, Gatenby JC, Li W, Grabowski TJ, Madhyastha TM. Evaluation of field map and nonlinear registration methods for correction of susceptibility artifacts in diffusion MRI. Frontiers in Neuroinformatics. 2017;11:17."
@@ -146,10 +145,10 @@ index c4d880176..bf7bf47d8 100644
 +        reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
 +        url: https://github.com/niivue/niivue
 diff --git a/registry/apps.yml b/registry/apps.yml
-index 2ef0e2b83..6f37c98a4 100644
+index bd1b2bef8..45855411b 100644
 --- a/registry/apps.yml
 +++ b/registry/apps.yml
-@@ -2515,3 +2515,28 @@ apps:
+@@ -5917,3 +5917,28 @@ apps:
        shared_runtime: false
        browser_test: true
        release: false
@@ -159,7 +158,7 @@ index 2ef0e2b83..6f37c98a4 100644
 +    title: VoxNormWeb
 +    description: Normative DTI and NODDI z-maps, from raw DWI and T1.
 +    categories: [diffusion-imaging]
-+    keywords: [normative model, z-score, DTI, NODDI, diffusion, UK Biobank, PCNtoolkit, Zarr, SynthSeg, PyHySCO, SyN-SDC, shoreline, Greedy]
++    keywords: [normative model, z-score, DTI, NODDI, diffusion, UK Biobank, PCNtoolkit, Zarr, SynthSeg, B-spline PE-polar, SyN-SDC, shoreline, Greedy]
 +    anatomy: [brain]
 +    modalities: [mri]
 +    inputs: [nifti]
@@ -179,13 +178,13 @@ index 2ef0e2b83..6f37c98a4 100644
 +      browser_test: true
 +      release: false
 diff --git a/registry/offline-assets.lock.json b/registry/offline-assets.lock.json
-index 5ea87d589..239e750e3 100644
+index 7a0fd0c00..4d53771ca 100644
 --- a/registry/offline-assets.lock.json
 +++ b/registry/offline-assets.lock.json
-@@ -9832,6 +9832,10 @@
-     "tractstudio": [
-       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/251637c4e003d4841ea3e28a583bca7dc264a610/disconnectome/tracts/enigma_display.trx",
-       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/544f1362f367355e61a85e0694f5075aba2792b6/reg/templates/MNI152_T1_1mm_brain.nii.gz"
+@@ -11276,6 +11276,10 @@
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0b20de3eec996544836cb4617ada4df570d94878/eeg-explorer/examples/rest_eyesclosed_64ch.edf",
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0b20de3eec996544836cb4617ada4df570d94878/eeg-explorer/examples/rest_healthy_32ch.bdf",
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0b20de3eec996544836cb4617ada4df570d94878/eeg-explorer/examples/README.md"
 +    ],
 +    "voxnormweb": [
 +      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/9b298dcfacc708cce6d79a6b6aa161a8acaefcf9/synthstrip/models/synthstrip-nocsf-browser.onnx",
@@ -194,12 +193,12 @@ index 5ea87d589..239e750e3 100644
    }
  }
 diff --git a/registry/offline-assets.sources.json b/registry/offline-assets.sources.json
-index 71e07a52b..a9abb1057 100644
+index 644a12d86..83affc04c 100644
 --- a/registry/offline-assets.sources.json
 +++ b/registry/offline-assets.sources.json
-@@ -10235,6 +10235,22 @@
-         "bytes": 3219212,
-         "kind": "example"
+@@ -14060,6 +14060,22 @@
+         "sha256": "1ecb01278266e6cb654819cc48e21dc989fe1af17fcd1438ad88e7e00c5f0d8d",
+         "bytes": 3121
        }
 +    ],
 +    "voxnormweb": [
@@ -221,22 +220,22 @@ index 71e07a52b..a9abb1057 100644
    },
    "exclusions": [],
 diff --git a/registry/standalone-exceptions.json b/registry/standalone-exceptions.json
-index 06232196d..616744333 100644
+index f611a82b3..e22ed15b3 100644
 --- a/registry/standalone-exceptions.json
 +++ b/registry/standalone-exceptions.json
-@@ -26,5 +26,6 @@
-   "hippunfold": "browser-local HippUnfold v2.4.1 unfolding workspace with full offline desktop bundle (all 15 ONNX folds, CITI168/UPenn templates, and multihist7sgi atlas); upstream BIDS batch processing runs via khanlab/hippunfold:v2.4.1 and packages/hippunfold/test/reference/parity.test.js validates the browser ONNX/WASM/Rust pipeline against upstream v2.4.1; no separate portable CLI archive is packaged",
-   "phantomkit": "browser-native MRI and PET phantom QA workspace (ANTs 2.6.2 WASM rigid registration, vial atlas overlay verification, and Pyodide SciPy relaxometry and calibration); command-line and full MRtrix3/FSL DWI batch processing is provided upstream by Australian-Imaging-Service/phantomkit (pip/Docker)",
-   "limbstack": "multi-engine interactive browser pipeline (PyHySCO, Shoreline, Greedy, MuscleMap ONNX); core library is exposed via @neurodesk/limbstack",
--  "tractstudio": "interactive browser-native tractography visualization, manual streamline editing (picking, spherical brush, screen-space lasso, ROI dissection), geometric QC, and along-tract quantification workspace; batch tractogram conversion and filtering are handled upstream by MRtrix3, DIPY, and Scilpy"
-+  "tractstudio": "interactive browser-native tractography visualization, manual streamline editing (picking, spherical brush, screen-space lasso, ROI dissection), geometric QC, and along-tract quantification workspace; batch tractogram conversion and filtering are handled upstream by MRtrix3, DIPY, and Scilpy",
+@@ -142,5 +142,6 @@
+   "microct-bone": "Micro-CT Bone runs through the browser analysis workspace and its automation contract",
+   "ivim-dki": "IVIM & DKI runs through the browser analysis workspace and its automation contract",
+   "t1-mapping": "T1 Mapping runs through the browser analysis workspace and its automation contract",
+-  "eeg-explorer": "EEG Explorer runs through the browser EEG workspace and its automation contract"
++  "eeg-explorer": "EEG Explorer runs through the browser EEG workspace and its automation contract",
 +  "voxnormweb": "packages/voxnormweb/bin/voxnormweb.js scores a local model store folder; a release waits on a public model store"
  }
 diff --git a/registry/standalone.json b/registry/standalone.json
-index ab3d509a7..2e6b48e0a 100644
+index f21b4cca1..371c9d5e2 100644
 --- a/registry/standalone.json
 +++ b/registry/standalone.json
-@@ -3530,6 +3530,13 @@
+@@ -5646,6 +5646,13 @@
        "assets": [],
        "downloads": [],
        "containers": []
@@ -251,10 +250,10 @@ index ab3d509a7..2e6b48e0a 100644
    }
  }
 diff --git a/scripts/lib/e2e-test-data.mjs b/scripts/lib/e2e-test-data.mjs
-index 732be8e8e..dc0772915 100644
+index e94dbb892..272cd02d2 100644
 --- a/scripts/lib/e2e-test-data.mjs
 +++ b/scripts/lib/e2e-test-data.mjs
-@@ -248,6 +248,11 @@ export const unpublished = {
+@@ -251,6 +251,11 @@ export const unpublished = {
    SCT_E2E_LESION_MS: 'SCT tutorial MS image has no redistribution licence; use a local sct_tutorial_data copy',
    CAROTID_FLOW_EXAMPLE: "the requesting lab's export, not licensed for release",
    TOPOFIT_SURFACE_REPLAY: 'OpenRecon validation surfaces, not licensed for release',
@@ -267,10 +266,10 @@ index 732be8e8e..dc0772915 100644
  
  // With `cpu`, only the app's CPU subset; for an app without one, nothing.
 diff --git a/test/app-information.test.mjs b/test/app-information.test.mjs
-index 7b0efe62d..7e7e5434d 100644
+index 3ad186fb2..e7c3cd40b 100644
 --- a/test/app-information.test.mjs
 +++ b/test/app-information.test.mjs
-@@ -72,6 +72,7 @@ const REQUIRED_METHODS = {
+@@ -139,6 +139,7 @@ const REQUIRED_METHODS = {
    edgereg: ['afni.nimh.nih.gov', '10.1016/j.jneumeth.2016.03.001', 'github.com/niivue/niivue'],
    ants: ['10.1038/s41598-021-87564-6', '10.1016/j.neuroimage.2010.09.025', '10.1016/j.neuroimage.2026.122074', '10.1016/j.jneumeth.2016.03.001'],
    'carotid-flow': ['10.5281/zenodo.18712355', '10.1177/00359157740676P113', '10.1016/j.jneumeth.2016.03.001', 'github.com/niivue/niivue'],

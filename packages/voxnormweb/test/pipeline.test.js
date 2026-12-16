@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, reversePairAcqparams, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -219,7 +219,12 @@ function mockRun(overrides = {}) {
     denoise: count("denoise", async (image) => image),
     synthseg: count("synthseg", async (image) => ({ gm: onGridOf(image, 0.3), wm: onGridOf(image, 0.4), csf: onGridOf(image, 0.3) })),
     bet: count("bet", async (volume) => new Float32Array(volume.dims[0] * volume.dims[1] * volume.dims[2]).fill(1)),
-    fieldFromReverse: count("fieldFromReverse", async () => new Float32Array(6 * 6 * 4)),
+    fieldFromReverse: count("fieldFromReverse", async ({ pair }) => {
+      // Two frames on the series' grid: its first b0 (100), then the reverse image's (50).
+      const { dims, frames, data } = await readVolume(pair);
+      assert.deepEqual([dims, frames, data[0], data[data.length - 1]], [[6, 6, 4], 2, 100, 50]);
+      return new Float32Array(6 * 6 * 4);
+    }),
     fieldFromT1: count("fieldFromT1", async () => new Float32Array(6 * 6 * 4)),
     shoreline: count("shoreline", async ({ files }) => ({ "out.nii": files["dwi.nii"] })),
     fitDti: count("fitDti", async ({ mask }) => ({ FA: new Float32Array(mask.length).fill(0.5), MD: new Float32Array(mask.length).fill(0.001) })),
@@ -282,7 +287,7 @@ test("runRawPipeline on one shell fits DTI only and gives FA and MD in UK Bioban
   assert.equal(calls.fieldFromReverse, undefined);
   assert.equal(calls.fieldFromT1, undefined);
   assert.equal(result.intermediate.field_hz, undefined);
-  // With a reverse-PE b0 on the series' grid, PyHySCO's field goes to shoreline.
+  // With a reverse-PE b0 on the series' grid, B-spline PE-polar's field goes to shoreline.
   const withReverse = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" });
   const corrected = await runRawPipeline(withReverse);
   assert.equal(withReverse.calls.fieldFromReverse, 1);
@@ -431,4 +436,11 @@ test("shoreline log lines lose their elapsed times, and only those", () => {
   const inner = "coarse iteration 1 done (fwhm 8): prediction until 4.4 s, registration until 5.7 s";
   assert.equal(withoutElapsed(`[    7.2 s] ${inner}`), inner);
   assert.equal(withoutElapsed("no time here [1 s]"), "no time here [1 s]");
+});
+
+test("B-spline PE-polar's acqparams give the series' direction, then the opposite, in voxel axes", () => {
+  assert.equal(reversePairAcqparams("j-", 0.05), "0 -1 0 0.05\n0 1 0 0.05\n");
+  assert.equal(reversePairAcqparams("i", 0.035), "1 0 0 0.035\n-1 0 0 0.035\n");
+  assert.throws(() => reversePairAcqparams("y", 0.05), /not one of i, i-, j, j-, k, k-/);
+  assert.throws(() => reversePairAcqparams("j", 0), /positive number of seconds/);
 });

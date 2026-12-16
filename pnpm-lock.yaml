@@ -34,6 +34,9 @@ importers:
       '@neurodesk/noddi':
         specifier: workspace:*
         version: link:../../vendor/webapps/packages/noddi
+      '@neurodesk/pepolar':
+        specifier: workspace:*
+        version: link:../../vendor/webapps/packages/pepolar
       '@neurodesk/runtime-support':
         specifier: workspace:*
         version: link:../../vendor/webapps/packages/runtime-support
@@ -116,6 +119,9 @@ importers:
 
   vendor/webapps/packages/components:
     dependencies:
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       geotiff:
         specifier: 3.0.5
         version: 3.0.5
@@ -223,6 +229,8 @@ importers:
       '@playwright/test':
         specifier: link:../../node_modules/@playwright/test
         version: link:../../node_modules/@playwright/test
+
+  vendor/webapps/packages/pepolar: {}
 
   vendor/webapps/packages/runtime-support:
     dependencies:
