@@ -10,8 +10,8 @@
 //     with small GPU buffers), which does not reproduce a01's tissue maps;
 //   - eddy currents and motion by shoreline; its mask is BET f=0.6 on the uncorrected first b0;
 //   - greedy-rs (neurodesk/webapps#1045 or later) in place of C++ Greedy and antsApplyTransforms:
-//     the same registration (a02's NMI rigid; a03's two-channel T1 + FA NCC affine and deformable
-//     stages with fixed and moving masks) and ITK's BSpline/Gaussian interpolators; GenericLabel is
+//     the same registration (a02's NMI rigid; a03's two-channel T1 + FA NCC affine and compositive
+//     deformable stages with fixed and moving masks) and ITK's BSpline/Gaussian interpolators; GenericLabel is
 //     nearest neighbour.
 import { B0_THRESHOLD, firstB0, gradientText, padOddSlices, parseBvals, parseBvecs, parseGradients, peVector, planFits, roundToShells } from "./dwi.js";
 import { cropForSynthseg, planSynthsegCrop, SYNTHSEG_BYTES_PER_VOXEL, normalizeT1, reorientToStd } from "./t1.js";
@@ -248,7 +248,9 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   intermediate.FA_linregT1_nlm_extracted_1mm = faChannel;
   const { affine, warp, warpInverse } = await step("register-ukb", async () => {
     // a03 (nm_greedy_register): T1 and FA channels, weight 1 each; NCC 4x4x4; -gm the UKB mask,
-    // -mm the T1 mask; the affine starts from the masks' centres of mass.
+    // -mm the T1 mask; the affine starts from the masks' centres of mass. The deformable stage is
+    // Greedy's default compositive update, as a03 runs it (no -sv): greedy-rs's stationary-velocity
+    // register_svf gives a different, smoother registration (#21).
     const channels = new greedy.RegistrationChannels();
     try {
       channels.add_channel(1, f32(await readVolume(templates.t1)), t1NormBytes);
@@ -257,7 +259,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       channels.set_fixed_mask(f32(ukbMask));
       channels.set_moving_mask(t1MaskBytes);
       const affine = channels.register_affine(12, "NCC 4x4x4", "100x50x10", false, comInit(ukbMask, t1Mask));
-      const result = channels.register_svf("NCC 4x4x4", "100x70x40", affine, 0);
+      const result = channels.register_compositive("NCC 4x4x4", "100x70x40", affine, 0);
       try {
         return { affine, warp: result.forward, warpInverse: result.inverse };
       } finally {
