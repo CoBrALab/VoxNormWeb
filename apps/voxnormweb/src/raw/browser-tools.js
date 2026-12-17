@@ -18,7 +18,7 @@ import { loadSynthseg, runSynthseg } from "@neurodesk/synthseg";
 import { createBrowserSession as createSegSession } from "@neurodesk/synthseg/browser";
 import synthsegManifest from "@neurodesk/synthseg/manifest";
 import synthsegWasm from "@neurodesk/synthseg/wasm?url";
-import { loadPepolar, runPepolar } from "@neurodesk/pepolar";
+import { acqparamsText, loadPepolar, runPepolar } from "@neurodesk/pepolar";
 import { correctSusceptibility } from "@neurodesk/sdc/syn";
 import { browserRuntime as synRuntime } from "@neurodesk/sdc/syn/browser";
 import { brainMask } from "@neurodesk/runtime-support/mindgrab";
@@ -31,9 +31,12 @@ import * as greedyModule from "@neurodesk/greedy";
 import { createGreedyRunner } from "@neurodesk/voxnormweb/pipeline/greedy-runner";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
-import { readVolume, reversePairAcqparams, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
+import { readVolume, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { describePlan, threadPlan } from "./threads.js";
 import { denoiseInSlabs } from "./denoise-slabs.js";
+
+/** The opposite BIDS phase-encoding direction: the reverse-PE b0, the pair's second frame. */
+const opposite = (direction) => (direction.endsWith("-") ? direction.slice(0, -1) : `${direction}-`);
 
 const fetchBytes = async (url, what) => {
   const response = await fetch(url);
@@ -78,6 +81,8 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
   const maxVoxels = await synthsegMaxVoxels();
   if (synthsegVoxelSizeMm !== 1) onLog(`SynthSeg at ${synthsegVoxelSizeMm} mm (testing setting): the tissue maps will not match VoxNorm's`);
   const isolated = self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined";
+  // N4's Emscripten module always creates shared memory, even on one thread (webapps#1068).
+  if (!isolated) throw new Error("Preprocessing needs a cross-origin isolated page (N4's WebAssembly uses shared memory). Reload the page; if this persists, the browser is blocking the page's isolation service worker.");
   const plan = threadPlan({ threads, isolated });
   onLog(describePlan(plan));
   // The threaded build's thread pool lives as long as this worker; one thread runs the
@@ -170,7 +175,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       const out = runPepolar({
         api: pepolar.api,
         image: pair,
-        acqparams: reversePairAcqparams(phaseEncodingDirection, totalReadoutTime),
+        acqparams: acqparamsText([{ direction: phaseEncodingDirection, readout: totalReadoutTime, volumes: 1 }, { direction: opposite(phaseEncodingDirection), readout: totalReadoutTime, volumes: 1 }]),
         onLog: (line) => {
           const level = /^level (\d+)\/(\d+): knots/.exec(line);
           if (level) onProgress(`B-spline PE-polar: level ${level[1]} of ${level[2]}`);

@@ -7,8 +7,11 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createGreedyRunner } from "../../src/pipeline/greedy-runner.js";
-import { reversePairAcqparams, withoutElapsed } from "../../src/pipeline/index.js";
+import { withoutElapsed } from "../../src/pipeline/index.js";
 import { a01N4Arguments } from "../../src/pipeline/settings.js";
+
+/** The opposite BIDS phase-encoding direction: the reverse-PE b0, the pair's second frame. */
+const opposite = (direction) => (direction.endsWith("-") ? direction.slice(0, -1) : `${direction}-`);
 
 const VENDOR = new URL("../../../../vendor/webapps/packages/", import.meta.url);
 const pkg = (path) => new URL(path, VENDOR);
@@ -35,7 +38,7 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
   // B-spline PE-polar's single-threaded build: wasm-bindgen-rayon's thread pool needs Web Workers.
   // Its sums run in a fixed order, so the field is the browser's threaded result.
   const pepolarGlue = await load("pepolar/wasm/single/pepolar_wasm.js");
-  const { runPepolar } = await load("pepolar/src/index.js");
+  const { acqparamsText, runPepolar } = await load("pepolar/src/index.js");
   const shorelineGlue = await load("shoreline/wasm/single/shoreline_wasm.js");
   const { runShoreline } = await load("shoreline/src/index.js");
   const { fitVolume } = await load("noddi/src/fit-pool.js");
@@ -128,7 +131,7 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       const out = runPepolar({
         api: pepolarGlue,
         image: pair,
-        acqparams: reversePairAcqparams(phaseEncodingDirection, totalReadoutTime),
+        acqparams: acqparamsText([{ direction: phaseEncodingDirection, readout: totalReadoutTime, volumes: 1 }, { direction: opposite(phaseEncodingDirection), readout: totalReadoutTime, volumes: 1 }]),
       });
       return (await readVolume(out.field)).data;
     },

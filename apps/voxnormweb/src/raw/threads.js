@@ -8,7 +8,9 @@
 //   denoise      DenoiseImage slabs at once (denoise-slabs.js), one single-threaded module each
 //   noddi        NODDI chunk workers: plain workers, so they need no cross-origin isolation
 // Every tool but the NODDI workers is WebAssembly linked with threads (shared memory), which needs
-// SharedArrayBuffer, so without cross-origin isolation they get 1. The DTI fit (niimath dtifit),
+// SharedArrayBuffer. Preprocessing needs cross-origin isolation anyway (N4's module always creates
+// shared memory, so browserTools refuses to start without it); the native view's greedy gets 1
+// thread without it. The DTI fit (niimath dtifit),
 // N4, and BET always run on 1 thread (N4: its threaded ITK build gives results that depend on the
 // thread count, while one thread matches ANTs byte for byte), as do SyN-SDC's N4 (of the mean
 // b0), field fit and unwarp;
@@ -50,6 +52,5 @@ export function describePlan(plan) {
     `NODDI fit workers ${plan.noddi}`,
     `greedy ${plan.greedy}`,
   ];
-  const note = plan.isolated ? "" : " (the page is not cross-origin isolated, so threaded WebAssembly runs on 1 thread)";
-  return `Threads: ${plan.budget}${note}: ${parts.join(", ")}; N4, BET, the DTI fit, and SyN-SDC's N4, field fit and unwarp use 1`;
+  return `Threads: ${plan.budget}: ${parts.join(", ")}; N4, BET, the DTI fit, and SyN-SDC's N4, field fit and unwarp use 1`;
 }

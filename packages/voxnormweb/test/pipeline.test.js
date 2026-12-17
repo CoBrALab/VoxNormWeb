@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, reversePairAcqparams, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -455,9 +455,13 @@ test("shoreline log lines lose their elapsed times, and only those", () => {
   assert.equal(withoutElapsed("no time here [1 s]"), "no time here [1 s]");
 });
 
-test("B-spline PE-polar's acqparams give the series' direction, then the opposite, in voxel axes", () => {
-  assert.equal(reversePairAcqparams("j-", 0.05), "0 -1 0 0.05\n0 1 0 0.05\n");
-  assert.equal(reversePairAcqparams("i", 0.035), "1 0 0 0.035\n-1 0 0 0.035\n");
-  assert.throws(() => reversePairAcqparams("y", 0.05), /not one of i, i-, j, j-, k, k-/);
-  assert.throws(() => reversePairAcqparams("j", 0), /positive number of seconds/);
+test("the reverse-PE image's dimensions are compared before padding", () => {
+  // An odd-slice series is padded to 2k slices: an unpadded 2k-slice reverse image would sit one slice off.
+  const raw = grid([6, 6, 3], RAS, 1);
+  const dwi = padOddSlices(raw);
+  assert.throws(() => reverseFirstB0(grid([6, 6, 4], RAS, 50), undefined, raw, dwi), /dimensions \(6×6×4\) differ from the series' \(6×6×3\)/);
+  const b0 = reverseFirstB0(grid([6, 6, 3], RAS, 50), undefined, raw, dwi);
+  assert.deepEqual(b0.dims, [6, 6, 4]);
+  assert.deepEqual(b0.affine, dwi.affine);
+  assert.deepEqual([b0.data[0], b0.data[36]], [0, 50]);
 });

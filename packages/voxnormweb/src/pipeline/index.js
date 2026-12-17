@@ -18,7 +18,6 @@ import { cropForSynthseg, planSynthsegCrop, SYNTHSEG_BYTES_PER_VOXEL, normalizeT
 import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, voxelCount, withData, writeNifti } from "./volume.js";
 
 export { readVolume, withData, writeNifti } from "./volume.js";
-export { reversePairAcqparams } from "./dwi.js";
 export { nativeOutputs } from "./native.js";
 
 /**
@@ -55,7 +54,7 @@ export const CORRECTIONS = Object.freeze(["reverse", "syn", "none"]);
  */
 export const READOUT_TIME = 0.05;
 /** The readout time to use: `value` when it is a positive number of seconds, else READOUT_TIME. */
-export const readoutTime = (value) => (Number.isFinite(value) && value > 0 ? value : READOUT_TIME);
+const readoutTime = (value) => (Number.isFinite(value) && value > 0 ? value : READOUT_TIME);
 const MATRIX_IDENTITY = "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -103,7 +102,7 @@ export async function nmDenoise(volume, mask, denoise) {
  * @param inputs.dwi NIfTI bytes; inputs.bval, inputs.bvec FSL text
  * @param inputs.phaseEncodingDirection BIDS code (i, i-, j, j-, k, k-)
  * @param inputs.totalReadoutTime optional, the sidecar's TotalReadoutTime (s); READOUT_TIME without one
- * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used)
+ * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image with the series' dimensions, for "reverse" (its first b0 is used)
  * @param inputs.reverseBval optional bval text for the reverse image (without it, its frame 0 is taken as the b0)
  * @param inputs.correction required: "reverse" | "syn" | "none" (CORRECTIONS)
  * @param templates { t1 (1 mm), fa (1 mm), t1_2mm, mask } NIfTI bytes of the UKB templates
@@ -140,7 +139,7 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   let reverseB0 = null;
   if (inputs.correction === "reverse") {
     if (!inputs.reverseB0) throw new Error("Reverse-PE correction needs the reverse-PE image.");
-    reverseB0 = reverseFirstB0(await readVolume(inputs.reverseB0), inputs.reverseBval, dwi);
+    reverseB0 = reverseFirstB0(await readVolume(inputs.reverseB0), inputs.reverseBval, raw, dwi);
   }
 
   // --- T1 (a01) ---
@@ -332,16 +331,18 @@ export async function faInT1(fa, rigid, t1, t1Mask, tools) {
 
 /**
  * The reverse-PE image's first b0 (frame 0 without a bval text), padded as the series is, taken
- * voxel for voxel on the series' grid. Throws unless it has the series' dimensions and its bval
- * text, when given, fits it. Its affine is not compared: as VoxNorm's topup stacks the two b0s, a
- * head that moved between the scans (affines a few mm apart in ADNI) is left to B-spline PE-polar's
- * rigid motion estimate (#46).
+ * voxel for voxel on the padded series' grid. Throws unless it has the series' dimensions as read
+ * (before padding, so an odd-slice series never takes an even-slice image one slice off) and its
+ * bval text, when given, fits it. Its affine is not compared: as VoxNorm's topup stacks the two
+ * b0s, a head that moved between the scans (affines a few mm apart in ADNI) is left to B-spline
+ * PE-polar's rigid motion estimate (#46).
+ * @param raw the series as read; dwi the series after padOddSlices
  */
-export function reverseFirstB0(reverseRaw, bvalText, dwi) {
-  const reverse = padOddSlices(reverseRaw);
-  if (!reverse.dims.every((d, a) => d === dwi.dims[a])) {
-    throw new Error(`The reverse-PE image's dimensions (${reverse.dims.join("×")}) differ from the series' (${dwi.dims.join("×")}).`);
+export function reverseFirstB0(reverseRaw, bvalText, raw, dwi) {
+  if (!reverseRaw.dims.every((d, a) => d === raw.dims[a])) {
+    throw new Error(`The reverse-PE image's dimensions (${reverseRaw.dims.join("×")}) differ from the series' (${raw.dims.join("×")}).`);
   }
+  const reverse = padOddSlices(reverseRaw);
   const bvals = bvalText == null ? null : parseBvals(bvalText, "The reverse-PE image's bval file");
   if (bvals && bvals.length !== reverse.frames) throw new Error(`The reverse-PE image has ${reverse.frames} volumes but its bval file lists ${bvals.length}.`);
   const k = bvals ? firstB0(bvals) : 0;

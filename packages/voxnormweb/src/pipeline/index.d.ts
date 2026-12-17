@@ -10,15 +10,11 @@ export type StepId = "t1-mask" | "t1-n4" | "t1-denoise" | "t1-segment" | "dwi-fi
 export const STEPS: ReadonlyArray<{ id: StepId; label: string; weight: number }>;
 /** A shoreline log line without the elapsed times it starts with ("[    2.7 s] done" → "done"). */
 export function withoutElapsed(line: string): string;
-/** B-spline PE-polar's acqparams text for fieldFromReverse's pair (file voxel axes): the series' direction, then the opposite. */
-export function reversePairAcqparams(phaseEncodingDirection: string, totalReadoutTime: number): string;
 export type Correction = "reverse" | "syn" | "none";
 /** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];
 /** The total readout time (s) when the sidecar gives none: field estimation and eddy both use it, so it does not change the maps. */
 export const READOUT_TIME: number;
-/** `value` when it is a positive number of seconds, else READOUT_TIME. */
-export function readoutTime(value: unknown): number;
 
 export interface RawInputs {
   /** NIfTI bytes. */
@@ -32,7 +28,7 @@ export interface RawInputs {
   /** The sidecar's TotalReadoutTime (s); READOUT_TIME when absent or not a positive number. */
   totalReadoutTime?: number;
   correction: Correction;
-  /** NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used). */
+  /** NIfTI bytes of the reverse-PE image with the series' dimensions, for "reverse" (its first b0 is used). */
   reverseB0?: Uint8Array;
   /** The reverse image's bval text; without it, its frame 0 is taken as the b0. */
   reverseBval?: string;
@@ -110,5 +106,8 @@ export function maskedPercentile(values: ArrayLike<number>, mask: ArrayLike<numb
 export function nmDenoise(volume: Volume, mask: Volume, denoise: RawTools["denoise"]): Promise<Volume>;
 export function resampleToUkb(options: Record<string, unknown>): Promise<Partial<Record<UkbMapName, Volume>>>;
 export function faInT1(fa: Volume, rigid: string, t1: Volume, t1Mask: Volume, tools: RawTools): Promise<Volume>;
-/** The reverse-PE image's first b0, padded as the series is; throws unless it is on the series' grid. */
-export function reverseFirstB0(reverseRaw: Volume, bvalText: string | undefined, dwi: Volume): Volume;
+/**
+ * The reverse-PE image's first b0, padded as the series is, on the padded series' (`dwi`) grid;
+ * throws unless it has the dimensions of the series as read (`raw`).
+ */
+export function reverseFirstB0(reverseRaw: Volume, bvalText: string | undefined, raw: Volume, dwi: Volume): Volume;
