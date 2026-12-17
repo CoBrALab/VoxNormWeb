@@ -202,7 +202,7 @@ function mockRun(overrides = {}) {
     register_affine() {
       return "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n";
     }
-    register_svf() {
+    register_compositive() {
       return { forward: new Uint8Array(0) };
     }
   }
