@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -219,7 +219,12 @@ function mockRun(overrides = {}) {
     denoise: count("denoise", async (image) => image),
     synthseg: count("synthseg", async (image) => ({ gm: onGridOf(image, 0.3), wm: onGridOf(image, 0.4), csf: onGridOf(image, 0.3) })),
     bet: count("bet", async (volume) => new Float32Array(volume.dims[0] * volume.dims[1] * volume.dims[2]).fill(1)),
-    fieldFromReverse: count("fieldFromReverse", async () => new Float32Array(6 * 6 * 4)),
+    fieldFromReverse: count("fieldFromReverse", async ({ pair }) => {
+      // Two frames on the series' grid: its first b0 (100), then the reverse image's (50).
+      const { dims, frames, data } = await readVolume(pair);
+      assert.deepEqual([dims, frames, data[0], data[data.length - 1]], [[6, 6, 4], 2, 100, 50]);
+      return new Float32Array(6 * 6 * 4);
+    }),
     fieldFromT1: count("fieldFromT1", async () => new Float32Array(6 * 6 * 4)),
     shoreline: count("shoreline", async ({ files }) => ({ "out.nii": files["dwi.nii"] })),
     fitDti: count("fitDti", async ({ mask }) => ({ FA: new Float32Array(mask.length).fill(0.5), MD: new Float32Array(mask.length).fill(0.001) })),
@@ -258,7 +263,6 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
   const reverse = (affine, bval) => run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], affine, 50)), ...(bval === undefined ? {} : { reverseBval: bval }) });
   const shifted = RAS.map((row, r) => (r === 0 ? [row[0], row[1], row[2], row[3] + 1] : row));
   for (const [affine, bval, message] of [
-    [shifted, undefined, /not on the series' grid/],
     [RAS, "   \n", /reverse-PE image's bval file lists no b-values/],
     [RAS, "nan", /not a non-negative number/],
     [RAS, "1000", /no volume with b < 50/],
@@ -268,6 +272,13 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
     await assert.rejects(done, message);
     assert.deepEqual(calls, {});
   }
+  // Another size is refused; a shifted affine on the same voxels is taken voxel for voxel (as topup).
+  const other = run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 2], RAS, 50)) });
+  await assert.rejects(other.done, /dimensions \(6×6×2\) differ from the series' \(6×6×4\)/);
+  assert.deepEqual(other.calls, {});
+  const moved = reverse(shifted, "0\n");
+  await moved.done;
+  assert.equal(moved.calls.fieldFromReverse, 1);
 });
 
 test("runRawPipeline on one shell fits DTI only and gives FA and MD in UK Biobank space", async () => {
@@ -282,7 +293,7 @@ test("runRawPipeline on one shell fits DTI only and gives FA and MD in UK Bioban
   assert.equal(calls.fieldFromReverse, undefined);
   assert.equal(calls.fieldFromT1, undefined);
   assert.equal(result.intermediate.field_hz, undefined);
-  // With a reverse-PE b0 on the series' grid, PyHySCO's field goes to shoreline.
+  // With a reverse-PE b0 on the series' grid, B-spline PE-polar's field goes to shoreline.
   const withReverse = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" });
   const corrected = await runRawPipeline(withReverse);
   assert.equal(withReverse.calls.fieldFromReverse, 1);
@@ -404,7 +415,18 @@ test("SyN-SDC gets the T1 after N4 and the Rician denoise, not the N4 T1 alone",
   assert.ok(t1.data.every((v) => v === 7), "fieldFromT1's T1 is the denoised one");
 });
 
-test("runRawPipeline uses one fixed readout time for the field and for eddy's acqp", async () => {
+test("runRawPipeline uses one readout time for the field and for eddy's acqp: 0.05 s without the sidecar's", async () => {
+  for (const [given, used] of [[undefined, 0.05], [0, 0.05], [Number.NaN, 0.05], [0.0632499, 0.0632499]]) {
+    const { inputs, templates, tools } = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n", totalReadoutTime: given });
+    let readout = null;
+    const { fieldFromReverse } = tools;
+    tools.fieldFromReverse = async (options) => {
+      readout = options.totalReadoutTime;
+      return fieldFromReverse(options);
+    };
+    await runRawPipeline({ inputs, templates, tools });
+    assert.equal(readout, used, String(given));
+  }
   const { inputs, templates, tools } = mockRun({ correction: "syn" });
   let fieldReadout = null;
   let acqp = null;
@@ -431,4 +453,15 @@ test("shoreline log lines lose their elapsed times, and only those", () => {
   const inner = "coarse iteration 1 done (fwhm 8): prediction until 4.4 s, registration until 5.7 s";
   assert.equal(withoutElapsed(`[    7.2 s] ${inner}`), inner);
   assert.equal(withoutElapsed("no time here [1 s]"), "no time here [1 s]");
+});
+
+test("the reverse-PE image's dimensions are compared before padding", () => {
+  // An odd-slice series is padded to 2k slices: an unpadded 2k-slice reverse image would sit one slice off.
+  const raw = grid([6, 6, 3], RAS, 1);
+  const dwi = padOddSlices(raw);
+  assert.throws(() => reverseFirstB0(grid([6, 6, 4], RAS, 50), undefined, raw, dwi), /dimensions \(6×6×4\) differ from the series' \(6×6×3\)/);
+  const b0 = reverseFirstB0(grid([6, 6, 3], RAS, 50), undefined, raw, dwi);
+  assert.deepEqual(b0.dims, [6, 6, 4]);
+  assert.deepEqual(b0.affine, dwi.affine);
+  assert.deepEqual([b0.data[0], b0.data[36]], [0, 50]);
 });

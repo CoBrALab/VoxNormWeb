@@ -10,6 +10,9 @@ import { createGreedyRunner } from "../../src/pipeline/greedy-runner.js";
 import { withoutElapsed } from "../../src/pipeline/index.js";
 import { a01N4Arguments } from "../../src/pipeline/settings.js";
 
+/** The opposite BIDS phase-encoding direction: the reverse-PE b0, the pair's second frame. */
+const opposite = (direction) => (direction.endsWith("-") ? direction.slice(0, -1) : `${direction}-`);
+
 const VENDOR = new URL("../../../../vendor/webapps/packages/", import.meta.url);
 const pkg = (path) => new URL(path, VENDOR);
 const load = (path) => import(pkg(path).href);
@@ -32,7 +35,10 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
   const synthsegDir = process.env.SYNTHSEG_DIR ? dirUrl(process.env.SYNTHSEG_DIR) : pkg("synthseg/").href;
   const synthseg = await import(new URL("src/node.js", synthsegDir).href);
   const { outputNames } = await import(new URL("src/results.js", synthsegDir).href);
-  const { loadSdc } = await load("sdc/src/wasm.js");
+  // B-spline PE-polar's single-threaded build: wasm-bindgen-rayon's thread pool needs Web Workers.
+  // Its sums run in a fixed order, so the field is the browser's threaded result.
+  const pepolarGlue = await load("pepolar/wasm/single/pepolar_wasm.js");
+  const { acqparamsText, runPepolar } = await load("pepolar/src/index.js");
   const shorelineGlue = await load("shoreline/wasm/single/shoreline_wasm.js");
   const { runShoreline } = await load("shoreline/src/index.js");
   const { fitVolume } = await load("noddi/src/fit-pool.js");
@@ -49,7 +55,7 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
   const bet = betRuntime(await WebAssembly.compile(await readFile(pkg("brain-extraction/wasm/bet.wasm"))));
   const n4 = await createN4({ createModule: createN4Module, wasmBinary: await readFile(pkg("n4/wasm/n4-bias.wasm")), buildArguments: a01N4Arguments, onLog });
   let denoiser = await loadDenoise({ onLog });
-  const sdc = await loadSdc(readFile(pkg("sdc/src/sdc.wasm")));
+  pepolarGlue.initSync({ module: await readFile(pkg("pepolar/wasm/single/pepolar_wasm_bg.wasm")) });
   shorelineGlue.initSync({ module: await readFile(pkg("shoreline/wasm/single/shoreline_wasm_bg.wasm")) });
   const noddiApi = await loadNoddi(await readFile(pkg("noddi/src/noddi.wasm")));
   const greedy = await loadGreedySingleThread();
@@ -120,10 +126,14 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       const result = runBet({ volume: { dims: volume.dims, affine: volume.affine, data: volume.data }, runtime: bet, fractionalIntensity });
       return Float32Array.from(result.mask.data);
     },
-    async fieldFromReverse({ image1, image2, dims, voxel, phaseEncodingDirection, totalReadoutTime }) {
-      const out = sdc.pyhysco(Float64Array.from(image1), Float64Array.from(image2), dims, voxel, { phaseEncodingDirection, totalReadoutTime });
-      onLog(`PyHySCO: ${out.iterations} iterations`);
-      return Float32Array.from(out.field);
+    // B-spline PE-polar with its defaults, as the sdc app: the field in Hz on the series' b0.
+    async fieldFromReverse({ pair, phaseEncodingDirection, totalReadoutTime }) {
+      const out = runPepolar({
+        api: pepolarGlue,
+        image: pair,
+        acqparams: acqparamsText([{ direction: phaseEncodingDirection, readout: totalReadoutTime, volumes: 1 }, { direction: opposite(phaseEncodingDirection), readout: totalReadoutTime, volumes: 1 }]),
+      });
+      return (await readVolume(out.field)).data;
     },
     // SyN-SDC (sdcflows' fieldmap-less correction) with the T1; the field in Hz on the series' grid.
     // SDC_DIR: another sdc package (e.g. a webapps branch); SDC_REGISTRATION: 'greedy' (default, as the

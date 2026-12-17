@@ -8,3 +8,6 @@ private_example/
 
 # Parity fixtures carry UK Biobank-derived model parameters: generate locally, never commit.
 packages/voxnormweb/test/fixtures/
+
+# A runtime session file a tool once wrote here (":" is not allowed in Windows file names).
+:memory:*

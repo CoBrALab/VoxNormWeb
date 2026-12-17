@@ -33,7 +33,7 @@ def main(runs, inputs):
         chosen = [s for s in sessions if group == "all" or s["route"] == group]
         if not chosen:
             continue
-        print(f"== {group} ({len(chosen)} sessions; {'PyHySCO' if group == 'topup' else 'SyN-SDC' if group == 'synb0' else 'both'})")
+        print(f"== {group} ({len(chosen)} sessions; {'B-spline PE-polar' if group == 'topup' else 'SyN-SDC' if group == 'synb0' else 'both'})")
         for m in MARKERS:
             z = [s["rows"][f"z_{m}"] for s in chosen if s["rows"].get(f"z_{m}", {}).get("r") is not None]
             zr = [row["r"] for row in z]

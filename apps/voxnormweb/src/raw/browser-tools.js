@@ -18,8 +18,7 @@ import { loadSynthseg, runSynthseg } from "@neurodesk/synthseg";
 import { createBrowserSession as createSegSession } from "@neurodesk/synthseg/browser";
 import synthsegManifest from "@neurodesk/synthseg/manifest";
 import synthsegWasm from "@neurodesk/synthseg/wasm?url";
-import { loadSdc } from "@neurodesk/sdc";
-import sdcWasm from "@neurodesk/sdc/wasm?url";
+import { acqparamsText, loadPepolar, runPepolar } from "@neurodesk/pepolar";
 import { correctSusceptibility } from "@neurodesk/sdc/syn";
 import { browserRuntime as synRuntime } from "@neurodesk/sdc/syn/browser";
 import { brainMask } from "@neurodesk/runtime-support/mindgrab";
@@ -35,6 +34,9 @@ import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnor
 import { readVolume, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { describePlan, threadPlan } from "./threads.js";
 import { denoiseInSlabs } from "./denoise-slabs.js";
+
+/** The opposite BIDS phase-encoding direction: the reverse-PE b0, the pair's second frame. */
+const opposite = (direction) => (direction.endsWith("-") ? direction.slice(0, -1) : `${direction}-`);
 
 const fetchBytes = async (url, what) => {
   const response = await fetch(url);
@@ -69,16 +71,18 @@ async function synthsegMaxVoxels() {
 }
 
 /**
- * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, bet, mindgrab, fitWorker,
+ * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, pepolarThreads, pepolarSingle, bet, mindgrab, fitWorker,
  *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
  * @param onLog a line for the technical log
- * @param onProgress a line of a tool's progress (shoreline, SyN-SDC), for the status bar only
+ * @param onProgress a line of a tool's progress (B-spline PE-polar, shoreline, SyN-SDC), for the status bar only
  */
 export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {}, onProgress = () => {} }) {
   const maxVoxels = await synthsegMaxVoxels();
   if (synthsegVoxelSizeMm !== 1) onLog(`SynthSeg at ${synthsegVoxelSizeMm} mm (testing setting): the tissue maps will not match VoxNorm's`);
   const isolated = self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined";
+  // N4's Emscripten module always creates shared memory, even on one thread (webapps#1068).
+  if (!isolated) throw new Error("Preprocessing needs a cross-origin isolated page (N4's WebAssembly uses shared memory). Reload the page; if this persists, the browser is blocking the page's isolation service worker.");
   const plan = threadPlan({ threads, isolated });
   onLog(describePlan(plan));
   // The threaded build's thread pool lives as long as this worker; one thread runs the
@@ -98,10 +102,10 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
     };
     worker.postMessage({ id: 1, image, noiseModel, shrinkFactor: 1, patchRadius: 1, searchRadius: 2 });
   });
-  const sdc = await loadSdc(fetch(sdcWasm));
   const noddiApi = await loadNoddi(fetch(noddiWasm));
   let bet = null;
   let shoreline = null;
+  let pepolar = null;
 
   // noddi takes bvecs as three rows (x, y, z), one value per volume.
   const fitInput = ({ volume, bvals, bvecs }) => {
@@ -163,9 +167,21 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       const result = runBet({ volume: { dims: volume.dims, affine: volume.affine, data: volume.data }, runtime: bet, fractionalIntensity });
       return Float32Array.from(result.mask.data);
     },
-    async fieldFromReverse({ image1, image2, dims, voxel, phaseEncodingDirection, totalReadoutTime }) {
-      const out = sdc.pyhysco(Float64Array.from(image1), Float64Array.from(image2), dims, voxel, { phaseEncodingDirection, totalReadoutTime });
-      return Float32Array.from(out.field);
+    // B-spline PE-polar with its defaults, as the sdc app; the field in Hz on the series' b0. Its
+    // threaded build runs in this worker with plan.pepolar threads (rayon), or the single-threaded
+    // build with one; both give the same field (its sums run in a fixed order).
+    async fieldFromReverse({ pair, phaseEncodingDirection, totalReadoutTime }) {
+      pepolar ??= await loadPepolar({ threadsUrl: urls.pepolarThreads, singleUrl: urls.pepolarSingle, threads: plan.pepolar });
+      const out = runPepolar({
+        api: pepolar.api,
+        image: pair,
+        acqparams: acqparamsText([{ direction: phaseEncodingDirection, readout: totalReadoutTime, volumes: 1 }, { direction: opposite(phaseEncodingDirection), readout: totalReadoutTime, volumes: 1 }]),
+        onLog: (line) => {
+          const level = /^level (\d+)\/(\d+): knots/.exec(line);
+          if (level) onProgress(`B-spline PE-polar: level ${level[1]} of ${level[2]}`);
+        },
+      });
+      return (await readVolume(out.field)).data;
     },
     // SyN-SDC with the T1; the field in Hz on the series' grid. The EPI mask is MindGrab's, as in Node.
     // Greedy runs the registrations (@neurodesk/sdc's registration: "greedy", webapps#1058), with no

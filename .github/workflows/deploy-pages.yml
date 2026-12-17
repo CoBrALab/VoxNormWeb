@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      # Raw mode's shoreline and threaded greedy WebAssembly are built from source (upstream does
+      # Raw mode's shoreline, B-spline PE-polar and threaded greedy WebAssembly are built from source (upstream does
       # not commit them), with upstream's pinned toolchain and the same setup actions its own Pages
       # workflow uses.
       - uses: dtolnay/rust-toolchain@stable

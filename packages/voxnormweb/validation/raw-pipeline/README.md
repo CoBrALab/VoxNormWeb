@@ -47,3 +47,20 @@ Measured on the 9 sessions without a reverse image (2026-12-13; greedy route, th
 The field changes a little; agreement with VoxNorm does not. The median z r against test_adni_direct is 0.59 to 0.66 per marker with either T1.
 
 The greedy calls of a run (SyN-SDC, then the T1 and FA registrations) share one WebAssembly instance in the browser. In Node with `GREEDY_DIR` they do too, and its heap peaked at 1374 MiB in all 9 sessions, under the threaded build's 2 GiB cap. The T1 registration to UKB sets that peak; SyN-SDC reaches 723 MiB.
+
+## B-spline PE-polar
+
+With a reverse image, the field comes from B-spline PE-polar (`@neurodesk/pepolar`, neurodesk/webapps#1135), a clean-room estimator of topup's model. In Node it runs the single-threaded WebAssembly build: wasm-bindgen-rayon's thread pool needs Web Workers. Its sums run in a fixed order, so the field is the same as the browser's threaded build.
+
+On the 100 reverse-PE b0 pairs of the SDC audit (2026-12-16), against topup on the same pairs:
+
+| | B-spline PE-polar | PyHySCO (native) |
+|---|---|---|
+| Field r with topup, median [range] | 0.995 [0.956–0.999] | 0.962 [0.740–0.987] |
+| Slope on topup's field, median | 1.01 | 0.85 |
+| Median \|difference\| after removing the offset, median | 0.82 Hz | |
+| Time per pair, one thread (WebAssembly) | 19.5 s | |
+
+The fields differ from topup's by a constant offset of up to 30 Hz in a few sessions. A constant offset moves the whole image along the phase-encoding axis, which the method cannot tell apart from head motion between the two b0s; the FA-to-T1 registration absorbs it.
+
+The total readout time is the sidecar's `TotalReadoutTime`, or 0.05 s without one. It does not change the maps (#27).

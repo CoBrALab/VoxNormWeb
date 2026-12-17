@@ -57,6 +57,7 @@ const inputs = {
   bval: await readFile(join(session, "dwi", `${main}.bval`), "utf8"),
   bvec: await readFile(join(session, "dwi", `${main}.bvec`), "utf8"),
   phaseEncodingDirection: sidecar.PhaseEncodingDirection,
+  totalReadoutTime: sidecar.TotalReadoutTime, // 0.05 s when absent (READOUT_TIME)
   correction,
   ...(reverse && correction === "reverse" ? { reverseB0: await read(ext(reverse)), reverseBval: await readFile(join(session, "dwi", `${reverse}.bval`), "utf8") } : {}),
 };

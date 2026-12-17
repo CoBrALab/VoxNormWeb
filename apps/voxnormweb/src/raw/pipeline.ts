@@ -50,6 +50,8 @@ function urls() {
     shorelineThreads: `${base}shoreline-wasm/threads/shoreline_wasm.js`,
     shorelineSingle: `${base}shoreline-wasm/single/shoreline_wasm.js`,
     greedyThreads: `${base}greedy-wasm/greedy_rs_wasm.js`,
+    pepolarThreads: `${base}pepolar-wasm/threads/pepolar_wasm.js`,
+    pepolarSingle: `${base}pepolar-wasm/single/pepolar_wasm.js`,
     bet: `${base}bet/bet.wasm`,
     mindgrab: `${base}mindgrab/`,
     fitWorker: absolute(fitWorker),

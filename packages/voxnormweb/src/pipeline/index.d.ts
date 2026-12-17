@@ -11,9 +11,9 @@ export const STEPS: ReadonlyArray<{ id: StepId; label: string; weight: number }>
 /** A shoreline log line without the elapsed times it starts with ("[    2.7 s] done" → "done"). */
 export function withoutElapsed(line: string): string;
 export type Correction = "reverse" | "syn" | "none";
-/** The susceptibility corrections: from a reverse-PE b0 (PyHySCO), from the T1 (SyN-SDC), or none. */
+/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];
-/** The total readout time (s) of every series: field estimation and eddy both use it, so it does not change the maps. */
+/** The total readout time (s) when the sidecar gives none: field estimation and eddy both use it, so it does not change the maps. */
 export const READOUT_TIME: number;
 
 export interface RawInputs {
@@ -25,8 +25,10 @@ export interface RawInputs {
   bvec: string;
   /** BIDS code: i, i-, j, j-, k or k-. */
   phaseEncodingDirection: string;
+  /** The sidecar's TotalReadoutTime (s); READOUT_TIME when absent or not a positive number. */
+  totalReadoutTime?: number;
   correction: Correction;
-  /** NIfTI bytes of the reverse-PE image on the series' grid, for "reverse" (its first b0 is used). */
+  /** NIfTI bytes of the reverse-PE image with the series' dimensions, for "reverse" (its first b0 is used). */
   reverseB0?: Uint8Array;
   /** The reverse image's bval text; without it, its frame 0 is taken as the b0. */
   reverseBval?: string;
@@ -59,8 +61,11 @@ export interface RawTools {
   /** P(GM), P(WM) and P(CSF) as NIfTI bytes on SynthSeg's grid. */
   synthseg(image: Uint8Array): Promise<{ gm: Uint8Array; wm: Uint8Array; csf: Uint8Array }>;
   bet(volume: Volume, fractionalIntensity: number): Promise<Float32Array>;
-  /** The field in Hz on the series' grid. */
-  fieldFromReverse(options: { image1: Float32Array; image2: Float32Array; dims: number[]; voxel: number[]; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
+  /**
+   * B-spline PE-polar; the field in Hz on the series' grid. `pair` is a two-frame NIfTI: the series' b0,
+   * then the reverse image's b0; `phaseEncodingDirection` is the series' (the reverse image has the opposite).
+   */
+  fieldFromReverse(options: { pair: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   /** SyN-SDC; `t1` is the T1 already N4-corrected and denoised, which it masks and clips without denoising it again. */
   fieldFromT1(options: { dwi: Uint8Array; bval: string; bvec: string; t1: Uint8Array; t1Mask: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   shoreline(options: { files: Record<string, Uint8Array | string>; args: string[] }): Promise<any>;
@@ -101,5 +106,8 @@ export function maskedPercentile(values: ArrayLike<number>, mask: ArrayLike<numb
 export function nmDenoise(volume: Volume, mask: Volume, denoise: RawTools["denoise"]): Promise<Volume>;
 export function resampleToUkb(options: Record<string, unknown>): Promise<Partial<Record<UkbMapName, Volume>>>;
 export function faInT1(fa: Volume, rigid: string, t1: Volume, t1Mask: Volume, tools: RawTools): Promise<Volume>;
-/** The reverse-PE image's first b0, padded as the series is; throws unless it is on the series' grid. */
-export function reverseFirstB0(reverseRaw: Volume, bvalText: string | undefined, dwi: Volume): Volume;
+/**
+ * The reverse-PE image's first b0, padded as the series is, on the padded series' (`dwi`) grid;
+ * throws unless it has the dimensions of the series as read (`raw`).
+ */
+export function reverseFirstB0(reverseRaw: Volume, bvalText: string | undefined, raw: Volume, dwi: Volume): Volume;

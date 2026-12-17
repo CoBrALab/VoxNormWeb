@@ -3,14 +3,15 @@ import test from "node:test";
 import { APP, CSF_HIDE_THRESHOLD, DEFAULT_THREADS, CLAMPED_HIDE_THRESHOLD, TISSUE_CLAMP_BITS, clampedOnView, clampedText, defaultThreads, outsideCsf, parseThreads, parseZLimit, stepLogLine, tissueClamped } from "../src/config.ts";
 import { STEPS } from "@neurodesk/voxnormweb/pipeline";
 
-test("the log has one line per raw step as it starts, and one for the whole DWI correction", () => {
+test("the log has one line per raw step as it starts, and one for the susceptibility field", () => {
   const lines = (correction) => STEPS.map(({ id, label }) => stepLogLine(id, label, correction)).filter((line) => line !== null);
   assert.deepEqual(lines("reverse"), [
     "T1 brain mask (SynthStrip, no CSF)",
     "T1 bias correction (N4)",
     "T1 denoising (Rician)",
     "Tissue probabilities (SynthSeg)",
-    "DWI correction (susceptibility field, eddy currents, outliers)",
+    "DWI susceptibility field estimation",
+    "DWI correction (eddy currents, outliers)",
     "DTI and NODDI fits",
     "FA → T1 (rigid) and the FA channel",
     "T1 → UK Biobank template",
@@ -18,6 +19,7 @@ test("the log has one line per raw step as it starts, and one for the whole DWI 
   ]);
   assert.deepEqual(lines("syn"), lines("reverse"));
   assert.ok(lines("none").includes("DWI correction (eddy currents, outliers)"));
+  assert.ok(!lines("none").includes("DWI susceptibility field estimation"));
 });
 
 test("app id is lowercase kebab-case and config is frozen", () => {
