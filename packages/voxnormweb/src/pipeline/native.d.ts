@@ -37,7 +37,7 @@ export function nativeOutputs(options: {
   t1Mask: Volume;
   /** UKB → T1 matrix text. */
   affine: string;
-  /** register_compositive's inverse field (NIfTI bytes) on the UKB grid. */
+  /** Inverse displacement field (NIfTI bytes) on the UKB grid. */
   warpInverse: Uint8Array;
   /** A volume on the UKB 2 mm grid. */
   ukb: Volume;

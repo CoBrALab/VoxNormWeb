@@ -9,7 +9,7 @@
 //           the processed T1 (and the input T1) in any viewer, with no transform.
 //
 // Transforms are greedy's RAS matrix text: `affine` maps UKB points to T1 points (fixed UKB,
-// moving T1), and `warpInverse` is register_compositive's inverse field on the UKB grid, so a T1 point y
+// moving T1), and `warpInverse` is the inverse displacement field on the UKB grid, so a T1 point y
 // goes to UKB as warpInverse(affine⁻¹(y)) (greedy's `-r affine,-1 inverse_warp`).
 import { centerOfMass, readVolume, spacing, toWorld, voxelCount, withData, writeNifti } from "./volume.js";
 
@@ -182,7 +182,7 @@ async function zmapOnto(greedy, grid, zmap, chain) {
  * The view and the native-space downloads of a raw run's z-maps (issue #29).
  * @param t1 the processed (normalised) T1, on its own grid
  * @param t1Mask its brain mask
- * @param affine UKB → T1 matrix text; warpInverse register_compositive's inverse field (bytes)
+ * @param affine UKB → T1 matrix text; warpInverse the inverse displacement field on the UKB grid (bytes)
  * @param ukb a volume on the UKB 2 mm grid, the z-maps' grid (its voxels are not read)
  * @param zmaps marker → z-map volume on the UKB grid (0 where not scored)
  * @param csf optional: the subject's CSF probability on the UKB grid, for the view (issue #33)
