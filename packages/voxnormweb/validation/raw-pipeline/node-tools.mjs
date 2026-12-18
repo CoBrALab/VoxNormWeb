@@ -177,7 +177,8 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       return { FA: maps.tensor.FA, MD: maps.tensor.MD };
     },
     async fitNoddi({ volume, bvals, bvecs, mask }) {
-      const maps = await fitVolume({ input: fitInput({ volume, bvals, bvecs }), mask: Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0)), tensorFit: "ols", noddi: true, method: "amico", spawn, workers: threads });
+      // VoxNorm runs AMICO 2.x, whose DTI fibre-direction fit defaults to dipy OLS rather than 1.5.4's WLS.
+      const maps = await fitVolume({ input: fitInput({ volume, bvals, bvecs }), mask: Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0)), tensorFit: "ols", directionFit: "ols", noddi: true, method: "amico", spawn, workers: threads });
       return { ICVF: maps.noddi.ICVF, ISOVF: maps.noddi.ISOVF, OD: maps.noddi.OD };
     },
   };

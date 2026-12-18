@@ -209,8 +209,11 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       acqp: encoder.encode(`${vector.join(" ")} ${readout}\n`),
       index: encoder.encode(`${bvals.map(() => 1).join(" ")}\n`),
     };
+    // `--peas_pe`: when interspersed b0s anchor 6-DOF head motion across the shells, restricting
+    // PEAS to translation along the PE axis avoids cross-contrast MI Z-drift; shoreline falls back
+    // to 6-DOF PEAS when b0s are not interspersed or PE polarity varies.
     const args = ["--imain=dwi.nii", "--mask=mask.nii", "--acqp=acqp", "--index=index", "--bvecs=bvecs", "--bvals=bvals", "--out=out",
-      "--niter=5", "--fwhm=2", "--flm=quadratic", "--slm=linear", "--ff=5", "--resamp=jac", `--model=${bvals.length - plan.shells[0].count >= 72 ? "shore" : "gp"}`, "--repol", "--ol_type=sw"];
+      "--niter=5", "--fwhm=2", "--flm=quadratic", "--slm=linear", "--ff=5", "--resamp=jac", `--model=${bvals.length - plan.shells[0].count >= 72 ? "shore" : "gp"}`, "--repol", "--ol_type=sw", "--peas_pe"];
     if (field) {
       files["field.nii"] = f32(field);
       args.push("--field=field.nii");

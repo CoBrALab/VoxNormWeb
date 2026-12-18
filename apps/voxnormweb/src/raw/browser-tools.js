@@ -229,8 +229,9 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       return { FA: maps.tensor.FA, MD: maps.tensor.MD };
     },
     async fitNoddi({ volume, bvals, bvecs, mask }) {
+      // VoxNorm runs AMICO 2.x, whose DTI fibre-direction fit defaults to dipy OLS rather than 1.5.4's WLS.
       const maps = await fitVolume({
-        input: fitInput({ volume, bvals, bvecs }), mask: binaryMask(mask), tensorFit: "ols", noddi: true, method: "amico", spawn: spawnFit, workers: plan.noddi,
+        input: fitInput({ volume, bvals, bvecs }), mask: binaryMask(mask), tensorFit: "ols", directionFit: "ols", noddi: true, method: "amico", spawn: spawnFit, workers: plan.noddi,
       });
       return { ICVF: maps.noddi.ICVF, ISOVF: maps.noddi.ISOVF, OD: maps.noddi.OD };
     },
