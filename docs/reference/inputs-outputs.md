@@ -1,0 +1,132 @@
+# Inputs and outputs
+
+What the app and the command line take and write. Terms are defined in the [glossary](../../apps/voxnormweb/docs/GLOSSARY.md).
+
+## Maps mode inputs
+
+**Maps in UK Biobank space** in the app; the command line always works this way.
+
+| Input | Format | Required | Notes |
+|---|---|---|---|
+| Maps | NIfTI-1, 3-D, `.nii` or `.nii.gz` | at least one | FA, MD, ICVF, ISOVF or OD, in any subset. Processed as in VoxNorm. |
+| `probCSF`, `probWM` | NIfTI-1, 3-D | yes | The subject's SynthSeg CSF and WM probabilities, from 0 to 1. |
+| Age | years | yes | Decimal digits (`66` or `66.5`), above 0 and up to 120. |
+| Sex | `female` or `male` | yes | |
+| Background image | NIfTI-1, 3-D, any resolution | no | App only. A T1-weighted or FLAIR image registered to UK Biobank space. Display only. |
+
+### The grid
+
+Every map and both tissue maps must sample the UK Biobank 2 mm template grid exactly: 97 × 115 × 97 voxels at 2 mm, the grid of the store's models. Any axis order and direction of that grid is accepted (for example RAS, LAS or MINC's order); the app and the command line match each voxel through the affines. Any other grid is refused with a message that says what differs.
+
+### Markers from file names
+
+The marker comes from the file name without `.nii` or `.nii.gz`, as a separate word (between characters that are not letters or digits), in any case:
+
+| Marker | Names |
+|---|---|
+| FA | `FA` |
+| MD | `MD` |
+| ICVF | `ICVF`, `NDI` |
+| ISOVF | `ISOVF`, `FWF`, `FISO` |
+| OD | `OD`, `ODI` |
+| probCSF | `probCSF` |
+| probWM | `probWM` |
+
+A name that names no role, or more than one (for example `space-FA_label-WM_probseg`), is not guessed. In the app, choose its role in the list next to it. On the command line, give `--marker FILE=MARKER`.
+
+### Voxels that are not scored
+
+A voxel is scored only where all of these hold:
+
+- the store has a voxel model of the marker there;
+- the map's value is a number other than 0;
+- both tissue probabilities are above −10⁻⁶ and are numbers, so that log(p + 10⁻⁶) is finite;
+- for ISOVF, the FA map's value is a number other than 0;
+- the voxel model was trained at the subject's sex.
+
+## Raw mode inputs
+
+**Raw DWI and T1** in the app.
+
+| Input | Format | Required | How the app finds it |
+|---|---|---|---|
+| T1-weighted image | NIfTI-1, 3-D | yes | The last image named `*_T1w.nii[.gz]`; without one, the only image that fits no other role |
+| DWI series | NIfTI-1, 4-D | yes | An image with a `.bval` and `.bvec` of the same stem; with two, the one with more volumes |
+| `.bval`, `.bvec` | FSL text | yes | Same stem as the series. `.bvec` has 3 rows. |
+| Sidecar | BIDS JSON | no | Same stem as the series. `PhaseEncodingDirection` and `TotalReadoutTime` are read. |
+| Phase-encoding direction | `i`, `i-`, `j`, `j-`, `k` or `k-` | yes | From the sidecar, or chosen by hand |
+| Reverse phase-encoding image | NIfTI-1 | no | The second series (with its `.bval`; its first b0 is used), or, without one, the last image named `*_epi.nii[.gz]` (its first volume is used) |
+| Age, sex | as in maps mode | yes | |
+
+Files are added to the ones already given. A file with the name of one already given replaces it.
+
+### Rules for the diffusion series
+
+| Rule | Value |
+|---|---|
+| b0 | b < 50. At least one is required. |
+| Shells | b-values within 100 of a shell's first value belong to it. |
+| DTI | b0 and the shell nearest b = 1000 |
+| NODDI | b0 and the shells nearest b = 1000 and b = 2000, if they are distinct and each has ≥ 12 directions; otherwise no ICVF, ISOVF or OD |
+| Gradients | one b-value and one direction per volume |
+| Total readout time | the sidecar's `TotalReadoutTime` if it is a positive number, otherwise 0.05 s. It does not change the maps. |
+| Reverse image | the series' dimensions; taken voxel for voxel |
+| Odd slice counts | one empty slice added below the first, as VoxNorm's `pad_if_odd` does |
+
+### Susceptibility correction
+
+| Choice | When the app chooses it | Method |
+|---|---|---|
+| `reverse`: B-spline PE-polar | a reverse image is given | the field from the series' first b0 and the reverse image's b0 |
+| `syn`: SyN-SDC | no reverse image | the field from a registration of the mean b0 to the T1 |
+| `none` | never; chosen by hand | no field |
+
+### Threads
+
+**Advanced settings → Threads**: a whole number from 1 to the threads the browser reports (`navigator.hardwareConcurrency`). Default: 8, or fewer if the browser reports fewer.
+
+| Tool | Threads |
+|---|---|
+| SynthStrip (ONNX Runtime) | the budget |
+| DenoiseImage | the budget, as z-slabs run at once |
+| NODDI fit | the budget, as chunk workers |
+| B-spline PE-polar | the budget, at most 8 |
+| shoreline | the budget, at most 8 |
+| greedy (registrations, SyN-SDC's registrations, the native view) | the budget, at most 8; 1 runs the single-threaded build |
+| N4, BET, the DTI fit, SyN-SDC's N4, field fit and unwarp | 1 |
+| MindGrab (SyN-SDC's EPI mask) | its own pool |
+
+Every tool but the NODDI workers needs a cross-origin isolated page. Without isolation, preprocessing does not start.
+
+## Outputs
+
+### Maps mode
+
+Written on each input map's own grid (same dimensions, affines and axis order), gzipped.
+
+| File | Data type | Header | Values |
+|---|---|---|---|
+| `<MARKER>_zscore.nii.gz` | float32 | intent 5 (z-score), `intent_name` `z-score`; `descrip` gives the store family, marker, age and sex; `cal_min` −3, `cal_max` 3 | z; 0 where not scored |
+| `<MARKER>_outside_range.nii.gz` | uint8 | intent 0; `cal_min` 0, `cal_max` 7 | sum of 1 (age), 2 (CSF), 4 (WM) clamped; 0 where nothing was clamped or the voxel was not scored |
+
+z is not clipped. In the app the out-of-range masks are download only.
+
+### Raw mode
+
+| File | Grid | Data type | Values |
+|---|---|---|---|
+| `<MARKER>_zscore_native.nii.gz` | 2 mm, the T1's orientation and extent | float32, intent 5 | z, interpolated with a 4th-order B-spline from UK Biobank space; 0 outside the scored region |
+| `T1_processed_native.nii.gz` | the T1's own grid, in `fslreorient2std` axis order | float32 | the T1 after N4 and Rician denoising, scaled 0 to 100 |
+
+Raw mode writes no out-of-range masks and no UK Biobank-space files, except with the [`?keepIntermediate`](../how-to/set-threads-and-testing-settings.md#download-every-intermediate-testing-only) testing setting.
+
+### Levels
+
+The subject is scored at these batch-effect levels:
+
+| Run | Sex | Scanner and Sequence |
+|---|---|---|
+| Without ComBat | the subject's (`Sex=0` female, `Sex=1` male) | for each, the level with the most training rows (UK Biobank: `cheadle`, `UKB`) |
+| With ComBat | the subject's | `Scanner=Other` and `Sequence=UKB` where the store has them, otherwise as without ComBat |
+
+The command line prints the levels for each marker, and the app writes them to the log.
