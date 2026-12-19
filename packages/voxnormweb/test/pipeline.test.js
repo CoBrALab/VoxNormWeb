@@ -465,3 +465,23 @@ test("the reverse-PE image's dimensions are compared before padding", () => {
   assert.deepEqual(b0.affine, dwi.affine);
   assert.deepEqual([b0.data[0], b0.data[36]], [0, 50]);
 });
+
+test("runRawPipeline passes --peas_pe to shoreline only on the reverse-PE route", async () => {
+  const reverse = { correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" };
+  for (const [overrides, expectFlag] of [
+    [reverse, true],
+    [{ correction: "syn" }, false],
+    [{ correction: "none" }, false],
+  ]) {
+    const { inputs, templates, tools } = mockRun(overrides);
+    let shorelineArgs = null;
+    const { shoreline } = tools;
+    tools.shoreline = async (options) => {
+      shorelineArgs = options.args;
+      return shoreline(options);
+    };
+    await runRawPipeline({ inputs, templates, tools });
+    assert.ok(Array.isArray(shorelineArgs), `shoreline ran for ${inputs.correction}`);
+    assert.equal(shorelineArgs.includes("--peas_pe"), expectFlag, `correction=${inputs.correction}`);
+  }
+});
