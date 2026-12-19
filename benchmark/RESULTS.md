@@ -144,7 +144,7 @@ kernel's scoring time per voxel (0.41 µs). With the store read (2.2 µs) the
 kernel's whole time is 2.6 µs, and 8.5 ms / 2.6 µs is about 3,300×, the figure
 in the speed table.
 
-The kernel ([`kernel.ts`](../apps/normative-dwi/src/predictor/kernel.ts)) is
+The kernel ([`kernel.ts`](https://github.com/CoBrALab/VoxNormWeb/blob/a18740fe6f870e91056326f307d2041588ca4680/apps/normative-dwi/src/predictor/kernel.ts), as it was when this was measured) is
 one loop over the voxels that reads typed arrays:
 - It evaluates the cubic B-spline only on the active knot span (4 basis
   functions, not 10).
