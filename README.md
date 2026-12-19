@@ -1,100 +1,39 @@
 # VoxNormWeb
 
-This repository develops **VoxNormWeb** ([`apps/voxnormweb`](apps/voxnormweb/README.md)), a browser-only [Neurodesk webapp](https://github.com/neurodesk/webapps) that scores DTI/NODDI maps against the voxelwise normative models trained in [VoxNorm](https://github.com/CoBrALab/VoxNorm) (nmzarr 0.3, scored as its `--mode apply` does), and its package and command line ([`packages/voxnormweb`](packages/voxnormweb/README.md)). Both are laid out exactly as they will sit in `neurodesk/webapps`, and this repository adds what they need to build and test against the real upstream code.
+VoxNormWeb scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against the voxelwise normative models of the UK Biobank population trained in [VoxNorm](https://github.com/CoBrALab/VoxNorm), and writes a z-score map for each. It starts from raw DWI and T1 scans, or from maps already in UK Biobank space.
 
-## Layout
+- **In the browser:** <https://cobralab.github.io/VoxNormWeb/>. Everything runs on your computer; nothing you give it is uploaded.
+- **On the command line:** `voxnormweb`, in [`packages/voxnormweb`](packages/voxnormweb/README.md).
 
-| Path | What |
-|---|---|
-| `apps/voxnormweb/` | The app (UI, browser cache), with its docs (`docs/`: glossary, ADRs) |
-| `packages/voxnormweb/` | `@neurodesk/voxnormweb`: store reader, float64 kernel, image I/O and the `voxnormweb` command line, with their tests and the Python oracle (`validation/`) |
-| `vendor/webapps/` | `neurodesk/webapps` as a submodule, pinned to a commit; supplies the shared components, build scripts and checks |
-| `upstream/registry.patch` | Everything the app changes upstream outside `apps/voxnormweb` and `packages/voxnormweb`: registry entries, citations, test lists, the command-line exception, e2e test data, changeset |
-| `tools/link-upstream.sh` | Development wiring: installs the submodule, applies the patch, symlinks the app and package into it, installs this workspace |
-| `tools/export-upstream.sh` | Makes an upstream-ready tree (see Upstreaming) |
-| `tools/build-pages.sh` | Builds `apps/voxnormweb/dist` for GitHub Pages (`/VoxNormWeb/`). Not exported upstream |
-| `tools/version-shell.mjs`, `tools/check-deploy.mjs` | Used by the Pages build and workflow: the shell files' versioned folder, and the check of the live site after each deploy. Not exported upstream |
-| `benchmark/` | Speed and storage of the app's path (nmzarr store + kernel) against the training archives scored by PCNtoolkit, on synthetic models ([results](benchmark/RESULTS.md)). Historical: it measured the 0.1 store and no longer runs. Not exported upstream |
+The z-scores match VoxNorm's own `--mode apply` z-maps voxel for voxel. Raw mode reproduces VoxNorm's preprocessing with tools that run in the browser; how close it comes is on the [results page](docs/results.md).
 
-`scripts`, `site`, `test-utils` and `eslint.config.js` are symlinks into `vendor/webapps`, so the app's `../../…` paths resolve as they will upstream. The shared components package is a member of this workspace, so the app and package depend on it with `workspace:*`, and the app depends on the package the same way. `@playwright/test` is linked to the submodule's copy, so upstream's test helpers and the app's specs load a single Playwright.
+There is no public model store yet: the UK Biobank-derived store is not cleared for redistribution. Until it is, you need your own copy.
 
-## Setup
+## Documentation
 
-You need Node ≥ 22.12 with corepack. pnpm 11.7 is pinned in `package.json`.
+All of it is in [docs/](docs/README.md). To start:
+
+- [Tutorial: score your first maps](docs/tutorials/score-maps.md), with example data anyone can make.
+- [Tutorial: score a raw session](docs/tutorials/score-raw-session.md).
+- [How-to guides](docs/README.md#how-to-guides), [reference](docs/README.md#reference) and [explanation](docs/README.md#explanation).
+- [CONTRIBUTING.md](CONTRIBUTING.md) to change the code.
+
+## This repository
+
+The app ([`apps/voxnormweb`](apps/voxnormweb/README.md)) and its package ([`packages/voxnormweb`](packages/voxnormweb/README.md)) are laid out exactly as they will sit in [neurodesk/webapps](https://github.com/neurodesk/webapps). This repository adds what they need to build and test against the real upstream code: upstream as a submodule (`vendor/webapps`), the changes the app makes upstream (`upstream/registry.patch`), and the scripts that link and export them (`tools/`). See [Architecture](docs/explanation/architecture.md#the-repository-around-the-app) and [Maintaining the upstream link](docs/maintaining-upstream.md).
+
+Quick start for developers (details in [CONTRIBUTING.md](CONTRIBUTING.md#set-up)):
 
 ```bash
-git submodule update --init
+git clone --recurse-submodules https://github.com/CoBrALab/VoxNormWeb.git && cd VoxNormWeb
 bash tools/link-upstream.sh
+pnpm test
 pnpm dev        # http://localhost:5173/voxnormweb/
-pnpm test       # the package's and the app's Node tests
-node packages/voxnormweb/bin/voxnormweb.js --help
 ```
-
-See the [app README](apps/voxnormweb/README.md) for the model store and the UI, and the [package README](packages/voxnormweb/README.md) for the command line, the code, and the tests and their data variables.
-
-## Results (2026-12-08)
-
-The Node tests (`test/`) are in `packages/voxnormweb`, and the browser specs (`e2e/`) are in `apps/voxnormweb`. The oracle is VoxNorm itself: `n01_blr.predict`, its store reader (`n01_store`) and, for whole brains, its `--mode apply` run.
-
-| Check | What it compares | Tolerance | Result |
-|---|---|---|---|
-| `test/kernel.test.js` (committed, runs in CI) | Kernel vs VoxNorm on models it fitted to simulated data (`test/reference/synthetic-pcn.json`): 12 voxels covering all four covariate subsets and permuted batch columns, 24 cases each, incl. clamped ages and tissue probabilities, probabilities with no finite log and \|ys\| up to 12 | \|Δz\| < 1e-6 | ≤ 1.1e-14 |
-| `test/kernel.test.js` | Kernel vs VoxNorm on real-store voxels (local fixtures, `validation/make_fixtures.py`): 55 voxels and about 1,175 cases per marker, incl. shard edges and the worst-conditioned precision matrices | \|Δz\| < 1e-6 | pass |
-| `test/kernel.test.js` | Cubic B-spline basis vs scipy, extrapolation included | 1e-12 | pass |
-| `test/model-store.test.js` | Rows streamed from the real store reproduce the fixtures; levels (Scanner=cheadle, Sequence=UKB) as VoxNorm picks them | \|Δz\| < 1e-6 | pass |
-| `test/end-to-end.test.js` (tier 1) | Whole brain, all five markers: maps in → z-maps out vs VoxNorm's own `--mode apply` z-maps for the same session (`validation/applyukb_reference.sh`) | rel. < 1e-5, same scored voxels | 0 |
-| `test/cli.test.js` | The command line on a generated store, every voxel vs the kernel; and the tier-1 session through the command line | 0 / rel. < 1e-5 | 0 / 0 |
-| `e2e/synthetic.spec.js` | Whole UI on a generated store: z-maps and out-of-range masks vs the kernel | rel. < 1e-6 / exact | pass |
-| `e2e/app.spec.js` | Whole UI on the tier-1 session, all five markers, vs VoxNorm | rel. < 1e-5 | 0 (26 s for five markers) |
-
-Tier 1 is checked so far on one session (sub-002S6652, age 86: age is clamped at every voxel). The 24 `test_adni` sessions are being added.
 
 ## Data
 
-The model store, the parity fixtures (`packages/voxnormweb/test/fixtures/`, gitignored) and the tier-1 reference z-maps all derive from UK Biobank or from subjects. None of them is in this repository, and none may be committed. The one exception is the UK Biobank templates the raw-data mode registers to (`apps/voxnormweb/assets/`), which the app ships with: redistributing them was confirmed with UK Biobank. The tests that need them skip without them. The browser tests and CI use a generated store with random parameters instead, and CI checks the kernel against VoxNorm's own fits to simulated data (`packages/voxnormweb/test/reference/`).
-
-## Publishing the model store
-
-The store's redistribution terms are still open. Once publication is cleared:
-
-1. Run `packages/voxnormweb/scripts/prepare_store_release.py`. It writes `models/voxnormweb.manifest.json`.
-2. Upload its output to the `neurodeskorg/webapps` Hugging Face dataset.
-3. Rerun it with `--base-url` set to the pinned resolve URL.
-4. Set `DEFAULT_STORE_URL` in `apps/voxnormweb/src/config.ts`, and `model_manifest` in the registry patch.
-
-## GitHub Pages
-
-`.github/workflows/deploy-pages.yml` builds and deploys `apps/voxnormweb` to `https://cobralab.github.io/VoxNormWeb/` on pushes to `main` (and manual runs). Its last job, `verify`, fetches every built file from the live site (as a browser does, with compression, and past the caches) and fails if one is missing, empty or different from the build. Enable **Settings → Pages → Build and deployment → Source: GitHub Actions** once on the repository.
-
-To build the same bundle locally:
-
-```bash
-bash tools/build-pages.sh
-```
-
-`build-pages.sh` runs `WEBAPPS_BASE_PATH=/VoxNormWeb/ pnpm --filter voxnormweb build`, adds `.nojekyll`, disables Neurodesk's GA4 script for the self-hosted copy, and rewrites the shell's "More Apps" and source links. Last, `tools/version-shell.mjs` moves the shell's fixed-name files (`theme.js`, `app-theme.css`, `app-shell.js`, `shell-adapters/`, `fonts/`, `standalone.json`, `analytics.js`) into `shell-<hash>/`, named after their content, and points `index.html` at it. GitHub Pages lets browsers keep each file for 10 minutes on its own clock; with fixed names, a visit just after a deploy could mix two builds' shell files and crash (`resolveShellAdapter`). The upstream theme script already bundles `coi-serviceworker.js` into `dist/`, so cross-origin isolation works on GitHub Pages without custom server headers. Because the site is served over HTTPS, model stores work from a local folder, `http://127.0.0.1` (`serve-store.mjs`), or any HTTPS host that supports CORS and HTTP Range (including suffix ranges).
-
-## Upstreaming
-
-```bash
-git -C vendor/webapps worktree add --detach /tmp/webapps-upstream origin/main
-bash tools/export-upstream.sh /tmp/webapps-upstream
-cd /tmp/webapps-upstream && pnpm test:contracts && pnpm --filter voxnormweb build && pnpm --filter @neurodesk/voxnormweb test
-```
-
-`export-upstream.sh` does three things:
-- copies `apps/voxnormweb` and `packages/voxnormweb` as real directories, with their docs, Python tools, READMEs and CHANGELOGs, but no local data;
-- applies `upstream/registry.patch`, which carries the registry and app-information entries, the `REQUIRED_METHODS` entry, the `registry/standalone-exceptions.json` entry, the offline-executables row, the e2e test-data entries and the changeset (the desktop workflow is `apps/voxnormweb/test/offline.mjs`, which upstream discovers);
-- regenerates `pnpm-lock.yaml`. The patch does not carry the lockfile, because its entries depend on the upstream commit; the regenerated lockfile belongs in the upstream PR.
-
-The upstream pull request is that tree's diff, lockfile included.
-
-On upstream `bfadef04` (the current pin), the root contract tests then pass (680/682, 2026-10-19). The two failures need the app's example (`app-examples` and `agentic-catalog`). Playwright discovery for calmar and easy-mp2rage needs `TMPDIR` set; without it, those two tests fail on unmodified `bfadef04` too. `pnpm lint` passes.
-
-Still open before the upstream PR:
-- a pinned example in `examples.json`, locked with `scripts/lock-example-assets.mjs`;
-- the public store;
-- then `pnpm audit:interfaces`, `pnpm test:mobile` and `pnpm test:interface-workflows`.
+The model store, the parity fixtures and the reference z-maps derive from UK Biobank or from subjects. None of them is in this repository, and none may be committed. The one exception is the four UK Biobank templates that raw mode registers to ([`apps/voxnormweb/assets/`](apps/voxnormweb/assets/README.md)): their redistribution with the app was confirmed with UK Biobank. The tests that need real data skip without it, and the committed tests use generated stores and VoxNorm's fits to simulated data.
 
 ## Licence
 

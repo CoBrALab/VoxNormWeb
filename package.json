@@ -10,6 +10,7 @@
     "link-upstream": "bash tools/link-upstream.sh",
     "build": "pnpm --filter voxnormweb build",
     "dev": "pnpm --filter voxnormweb dev",
-    "test": "pnpm --filter @neurodesk/voxnormweb --filter voxnormweb test"
+    "test": "pnpm --filter @neurodesk/voxnormweb --filter voxnormweb test",
+    "check:docs": "node tools/check-docs.mjs"
   }
 }
