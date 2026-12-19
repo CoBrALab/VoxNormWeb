@@ -39,7 +39,7 @@ The e2e command builds the app first. With `NEURODESK_E2E_PREBUILT=1`, it uses `
 | `raw-inputs.test.js` | how raw files are sorted and what is still needed | nothing |
 | `threads.test.js`, `denoise-slabs.test.js` | the thread plan; that slab denoising gives the one-thread result | nothing |
 | `persistent-cache.test.js` | which store URLs are cached | nothing |
-| `serve-store.test.js` | `e2e/serve-store.mjs`: Range, suffix ranges, CORS, paths | nothing |
+| `serve-store.test.js` | `e2e/serve-store.mjs`: plain GET, Range and suffix Range requests, 404 and 400 answers, and paths that try to leave the store | nothing |
 | `offline.mjs` | the desktop (offline) workflow; run by upstream's checks | nothing |
 
 ## Browser tests (`apps/voxnormweb/e2e/`)

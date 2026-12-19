@@ -59,7 +59,7 @@ Each array's data type, its number of rows (`n_vox`) and its number of values pe
 
 - One marker at a time, in blocks of 4 inner chunks of rows (16,384 voxels, about 45 MB of parameters, for the UK Biobank store). A marker is never held whole: its `A_triu` alone is about 790 MB.
 - `has_model` is read once per marker. `be_counts` is summed over modelled voxels to pick the most common levels.
-- Over HTTP, every read is a Range request. Shard indexes are read with suffix ranges (`bytes=-N`), with no `HEAD` request first, so the host must support them.
+- Over HTTP, `zarr.json` and the small unsharded root arrays (`mask`, `affine`, `ijk`) are read with plain `GET` requests. The sharded marker arrays are read with Range requests: each shard's index with a suffix range (`bytes=-N`), with no `HEAD` request first, then the chunks with offset ranges. The host must support both.
 
 ## Levels
 
@@ -72,7 +72,8 @@ Each array's data type, its number of rows (`n_vox`) and its number of values pe
 | Family | `norm_models_BLR_synthseg` |
 | Markers | FA, ICVF, ISOVF, MD, OD (and `jacobians_abs`, `jacobians_rel`, which the app ignores) |
 | Grid | 97 × 115 × 97 at 2 mm |
-| Modelled voxels | 304,327 |
+| Store voxels (`n_vox`: the mask's voxels, the rows of every array) | 304,327 |
+| Modelled voxels (`has_model`) | FA 285,079; MD 283,390; ICVF 280,639; ISOVF 250,141; OD 284,328 |
 | `D` | 25 (rows are padded; each voxel uses 13, 19 or 25 weights) |
 | Batch effects | Sex (0, 1), Scanner (cheadle, newcastle, reading), Sequence (UKB) |
 | Most common levels | `Scanner=cheadle`, `Sequence=UKB` |

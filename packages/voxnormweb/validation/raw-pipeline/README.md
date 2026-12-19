@@ -25,6 +25,7 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 | `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR` | Use a neurodesk/webapps package checkout instead of the vendored one. `GREEDY_DIR` covers SyN-SDC's greedy calls as well as the T1 and FA registrations | The vendored packages |
 | `SDC_REGISTRATION` | The SyN-SDC backend: `greedy` (as the app) or `ants` (with the distortion prior). An `SDC_DIR` from before neurodesk/webapps#1058 has only `ants` | `greedy` |
 | `SYNTHSEG_MODE` | The SynthSeg mode | `default`, as in a01 |
+| `SYNTHSEG_MAX_VOXELS` | Crop the T1 for SynthSeg as the browser must, to at most this many padded voxels (for example 7456540, a 2 GiB buffer) | No crop |
 
 `SYNTHSEG_MODE=default` needs neurodesk/webapps#1054. Until the vendored pin includes it, point `SYNTHSEG_DIR` at a checkout that has the fix.
 

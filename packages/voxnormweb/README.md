@@ -46,4 +46,4 @@ The modules are plain JavaScript. Their types are in the `.d.ts` file next to ea
 pnpm --filter @neurodesk/voxnormweb test
 ```
 
-The tests need no data. They check the kernel against VoxNorm's fits to simulated data and ComBat against VoxNorm's own correction (both committed in `test/reference/`), the store reader and the image I/O on a generated store, and the command line end to end. Tests that need real data skip without it; what each needs is in [Tests and their environment](https://github.com/CoBrALab/VoxNormWeb/blob/main/docs/reference/test-environment.md).
+The tests need no data. They check the kernel against VoxNorm's fits to simulated data and ComBat against VoxNorm's own correction (both committed in `test/reference/`), the store reader and the image I/O on a generated store, and the command line end to end. The validation results and timings are on the [results page](https://github.com/CoBrALab/VoxNormWeb/blob/main/docs/results.md). Tests that need real data skip without it; what each needs is in [Tests and their environment](https://github.com/CoBrALab/VoxNormWeb/blob/main/docs/reference/test-environment.md).

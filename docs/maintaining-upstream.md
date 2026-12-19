@@ -66,13 +66,17 @@ Check the submodule's state with `git status -s` in the root and in `vendor/weba
 
 ## Change a Rust or WebAssembly package upstream
 
-When a change belongs in a neurodesk tool package (for example greedy-rs or shoreline), make it in a fork of neurodesk/webapps and open a pull request there. In that checkout, before you push:
+When a change belongs in a neurodesk tool package (for example greedy-rs or shoreline), make it in a fork of neurodesk/webapps and open a pull request there. In that checkout, before you push, in the Rust crate:
 
 ```bash
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-pnpm --filter @neurodesk/<package> run check:wasm
 ```
+
+Then rebuild and test the package:
+
+- Packages whose WebAssembly is not committed (`@neurodesk/greedy`, `@neurodesk/shoreline`, `@neurodesk/pepolar`): `pnpm --filter @neurodesk/<package> run build:wasm`, then `pnpm --filter @neurodesk/<package> test`.
+- Packages that commit their `.wasm` (such as `@neurodesk/noddi` and `@neurodesk/sdc`): also `pnpm --filter @neurodesk/<package> run check:wasm`, which rebuilds the WebAssembly in a scratch folder and fails unless it equals the committed binary.
 
 Once it is merged upstream, move the pin to its merge commit as above.
 
@@ -102,7 +106,15 @@ Still to do before the upstream pull request:
 
 ## Publish the model store
 
-Only once its redistribution is cleared: see [How to choose and serve a model store](how-to/serve-model-store.md#publish-the-store). With a public store come the packaged command line (`release.json`, the `voxnormweb-native.yml` workflow and a `download-models` command).
+Only once its redistribution is cleared:
+
+1. Run `python -I packages/voxnormweb/scripts/prepare_store_release.py --store STORE --out OUT`, with any Python that has zarr 3 (such as VoxNorm's step-4 environment). It copies the store to `OUT` and writes `models/voxnormweb.manifest.json` (each file's size and SHA-256). It uploads nothing.
+2. Upload `OUT` to the `neurodeskorg/webapps` Hugging Face dataset, and note the commit of that upload.
+3. Run the script again with `--base-url` set to the pinned resolve URL (`https://huggingface.co/datasets/<repo>/resolve/<commit>/<path>/`). It refuses an `--out` that exists, so remove `OUT` first, or give a new `--out`. The rerun rewrites the manifest with that base URL.
+4. Set `DEFAULT_STORE_URL` in `apps/voxnormweb/src/config.ts` to the same URL.
+5. In `upstream/registry.patch`, set the app's `model_manifest` to the manifest's path in the repository, `models/voxnormweb.manifest.json` (as other apps' entries do), not to the URL. Rebuild the patch as above.
+
+With a public store come the packaged command line (`release.json`, the `voxnormweb-native.yml` workflow and a `download-models` command).
 
 ## The GitHub Pages site
 

@@ -52,15 +52,6 @@ Such a URL cannot change, so a second visit downloads nothing. Any other URL (yo
 
 To empty the cache, click **Clear cached models** under **Normative models**.
 
-## Publish the store
-
-Only once its redistribution is cleared:
-
-1. Run `python -I packages/voxnormweb/scripts/prepare_store_release.py --store STORE --out OUT`. It copies the store and writes `models/voxnormweb.manifest.json` (each file's size and SHA-256). It uploads nothing.
-2. Upload `OUT` to the `neurodeskorg/webapps` Hugging Face dataset.
-3. Run the script again with `--base-url` set to the pinned resolve URL.
-4. Set `DEFAULT_STORE_URL` in `apps/voxnormweb/src/config.ts`, and `model_manifest` in `upstream/registry.patch`, to that URL.
-
 ## If the store does not open
 
 See [Troubleshooting](troubleshoot.md#the-model-store-does-not-open).

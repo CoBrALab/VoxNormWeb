@@ -1,6 +1,6 @@
 import type { Volume } from "./volume.js";
 
-export { readVolume, writeNifti } from "./volume.js";
+export { readVolume, withData, writeNifti } from "./volume.js";
 export type { Volume } from "./volume.js";
 export { nativeOutputs } from "./native.js";
 export type { NativeOutputs } from "./native.js";

@@ -9,7 +9,7 @@ flowchart LR
   subgraph page["Page (apps/voxnormweb/src)"]
     main["main.ts<br/>inputs, store, runs, downloads"]
     viewer["viewer.ts<br/>NiiVue view"]
-    cache["persistent-cache.ts<br/>Cache Storage"]
+    cache["model-store/persistent-cache.ts<br/>Cache Storage"]
   end
   subgraph workers["Workers (apps/voxnormweb/src/raw)"]
     rawworker["worker.js<br/>runRawPipeline"]
@@ -39,8 +39,9 @@ flowchart LR
   score --> image
   score --> combat
   score --> kernel
-  kernel --> store
-  store --> cache
+  score --> store
+  main --> cache
+  store -.->|"fetch, injected by the page"| cache
   store --> storefiles
   cli --> nodejs --> score
 ```
@@ -48,6 +49,8 @@ flowchart LR
 ### Maps mode
 
 The page reads the maps and tissue maps, opens the store and, for each map, calls `scoreMap`. `scoreMap` matches the map to the store's grid through the affines, harmonizes it if ComBat models are given, streams the marker's voxel models block by block from the store, scores each voxel with the float64 kernel, and writes the z-map and the out-of-range mask on the map's own grid. The page then shows the z-map in the viewer and offers the files for download.
+
+The page also passes the store reader its `fetch`: for a store at a commit-pinned Hugging Face URL, that `fetch` goes through Cache Storage (`persistent-cache.ts`). The package itself has no cache and no dependency on the app.
 
 Scoring runs on the page's thread. It yields between blocks, so the page stays responsive and **×** can cancel it. A marker takes a few seconds, mostly spent reading the store, so a worker would add copying for no gain.
 

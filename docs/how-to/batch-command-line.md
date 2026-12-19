@@ -33,6 +33,7 @@ Each subject needs its own output folder, because the command line never overwri
 VOXNORMWEB="node packages/voxnormweb/bin/voxnormweb.js"
 STORE=/path/to/models_v03.zarr
 MAPS=/path/to/results        # holds <subject>/<session>/anat/maps_ukb_space/
+mkdir -p results              # the logs go here before the command line runs
 
 while IFS=$'\t' read -r sub ses age sex; do
   in="$MAPS/$sub/$ses/anat/maps_ukb_space"
@@ -47,13 +48,13 @@ while IFS=$'\t' read -r sub ses age sex; do
 done < subjects.tsv
 ```
 
-The output folder is created by the command line. A run that fails writes no z-maps, so the `[ -e "$out" ]` test skips only the sessions that finished. Each session's messages (levels, unscored and clamped voxels) are in `results/<subject>_<session>.log`.
+The command line creates each session's output folder, but the shell opens the `.log` file before the command starts, so `results/` must exist first. A run that fails creates no output folder, so the `[ -e "$out" ]` test skips only the sessions that finished. Each session's messages (levels, unscored and clamped voxels) are in `results/<subject>_<session>.log`.
 
 The command line takes the marker from the file name: `dti_FA` and `noddi_ICVF` work as they are. If your names do not say the marker, add `--marker FILE=MARKER` for each map.
 
 ## Run several subjects at once
 
-Each run uses one CPU core and about 420 MB of memory at its peak, and takes about 4 s per marker on the whole brain. To run 8 at once, write the loop's body as a script that takes one row, and use `xargs`:
+Each run uses one CPU core; its memory and time per marker are on the [results page](../results.md#timings). To run 8 at once, write the loop's body as a script that takes one row, and use `xargs`:
 
 ```bash
 xargs -P 8 -L 1 bash score-one.sh < subjects.tsv

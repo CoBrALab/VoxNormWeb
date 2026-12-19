@@ -12,11 +12,17 @@ import { join, resolve } from "node:path";
 import { MARKERS } from "../../packages/voxnormweb/src/model.js";
 import { syntheticMap, syntheticModel, syntheticTissue, writeSyntheticStore } from "../../packages/voxnormweb/src/synthetic-store.js";
 
-const folder = process.argv[2];
-if (!folder) {
-  console.error("Usage: node docs/tutorials/make-example-data.mjs <folder>");
+const USAGE = "Usage: node docs/tutorials/make-example-data.mjs <folder>";
+const args = process.argv.slice(2);
+if (args.length === 1 && ["-h", "--help"].includes(args[0])) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (args.length !== 1 || args[0].startsWith("-")) {
+  console.error(USAGE);
   process.exit(2);
 }
+const [folder] = args;
 const root = resolve(folder);
 await mkdir(root, { recursive: true });
 if ((await readdir(root)).length) {

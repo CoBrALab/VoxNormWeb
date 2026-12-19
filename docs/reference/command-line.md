@@ -48,14 +48,14 @@ Their format is in [Inputs and outputs](inputs-outputs.md#maps-mode).
 - **All or nothing.** The z-maps are held until every map is scored. A map that fails (for example a marker fitted with another design, or one where no voxel can be scored) stops the run with nothing written. If a write fails, the files this run already wrote are removed.
 - **No overwriting.** An existing file is never overwritten, even one that appears during the run (files are opened with `wx`).
 - **ISOVF** needs the FA map in the same run.
-- **Resources.** One CPU core. About 4 s per marker on the whole UK Biobank grid, and about 420 MB of memory at the peak: the store is read in blocks of 16,384 voxels.
+- **Resources.** One CPU core. The store is read in blocks of 16,384 voxels, so memory stays bounded; the measured time and peak memory per marker are on the [results page](../results.md#timings).
 
 ## Streams
 
 | Stream | Content |
 |---|---|
-| standard output | the path of each z-map written, one per line |
-| standard error | progress, the levels each marker was scored at, and warnings (voxels not scored, covariates clamped), or the error |
+| standard output | scoring: the path of each z-map written, one per line; `self-check`: one line of JSON, for example `{"ok":true,"node":"v24.15.0","voxels":728,"scored":554}`; `--help`: the help text |
+| standard error | scoring: progress, the levels each marker was scored at, and warnings (voxels not scored, covariates clamped), or the error; a usage error's message |
 
 ## Exit status
 

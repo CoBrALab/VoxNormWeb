@@ -4,7 +4,7 @@ This page explains what a VoxNormWeb z-score is: what the models are, how one su
 
 ## What the models describe
 
-The models come from [VoxNorm](https://github.com/CoBrALab/VoxNorm), which fits them on UK Biobank. For each of five diffusion markers (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) and for each of about 300,000 voxels of the UK Biobank 2 mm grid, there is one model. It gives the distribution of that marker at that voxel in the population, as a function of:
+The models come from [VoxNorm](https://github.com/CoBrALab/VoxNorm), which fits them on UK Biobank. For each of five diffusion markers (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) and for each modelled voxel of the UK Biobank 2 mm grid (250,000 to 285,000 per marker, of the store's 304,327 mask voxels), there is one model. It gives the distribution of that marker at that voxel in the population, as a function of:
 
 - **age**;
 - the subject's **CSF and white-matter probabilities** at that voxel, from SynthSeg, as log(p + 10⁻⁶);
@@ -51,7 +51,7 @@ The z-score is then still defined, but it answers a slightly different question 
 
 ## Voxels that are not scored
 
-A voxel gets no z-score where the store has no model, where the map is 0 or not a number (VoxNorm's "missing"), where a tissue probability has no finite log, or, for ISOVF, where FA is 0 or not a number (outside the diffusion field of view). The file writes these voxels as 0, not NaN, because many NIfTI tools handle NaN badly ([ADR-0002](../../apps/voxnormweb/docs/adr/0002-missing-voxels-written-as-zero.md)). The viewer, which knows which voxels were scored, leaves them transparent.
+A voxel gets no z-score where the store has no model, where the map is 0 or not a number (VoxNorm's "missing"), where a tissue probability has no finite log, or, for ISOVF, where FA is 0 or not a number (outside the diffusion field of view). It also gets none where its model never saw one of the subject's levels (sex, scanner or sequence), or where the computed z is not a finite number. The file writes these voxels as 0, not NaN, because many NIfTI tools handle NaN badly ([ADR-0002](../../apps/voxnormweb/docs/adr/0002-missing-voxels-written-as-zero.md)). The viewer, which knows which voxels were scored, leaves them transparent.
 
 ## Why float64 on the CPU
 

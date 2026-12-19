@@ -54,9 +54,9 @@ The series supports DTI only. The app makes FA and MD and scores them, and makes
 
 The map is not on the UK Biobank 2 mm grid that the store's models live on. The maps must be resampled to that grid, as VoxNorm's `maps_ukb_space` outputs are. Any axis order or direction of the same grid is fine. If you have raw data, use **Raw DWI and T1**.
 
-### "Load the CSF probability map (probCSF): the models use it as a covariate"
+### "… map(s) loaded · add the CSF probability and WM probability maps" (and **Compute z-maps** stays disabled)
 
-Both tissue maps are required. Add the subject's SynthSeg `probCSF` and `probWM` maps on the same grid. If a file is there but not recognised, choose its role in the list next to its name.
+Both tissue maps are required. Add the subject's SynthSeg `probCSF` and `probWM` maps on the same grid. If a file is there but not recognized, the status line also says `choose what … map(s) are`: choose its role in the list next to its name.
 
 ### "Same marker or tissue twice; set to "Not used": …"
 
@@ -74,17 +74,23 @@ No voxel had a model, a value and a finite log of both tissue probabilities. The
 
 ### The model store does not open
 
+Every failure to open a store reads `<store> is not a readable model store (<reason>)`, or names the check that failed. The reason says what went wrong:
+
 | Message | Do this |
 |---|---|
-| `… is not a readable model store (…)` | Check the URL or folder: it must be the store's top folder, the one that holds `zarr.json`. |
-| `…: HTTP 404` or `… (is the server reachable, and does it allow CORS?)` | Check the URL. A server must send CORS headers and answer Range requests ([How to choose and serve a model store](serve-model-store.md#from-a-web-host)). Use `serve-store.mjs`, not `python -m http.server`. |
+| `… is not a readable model store (Not found: v3 consolidated metadata)` | Nothing answered at `<store>/zarr.json`. Check the URL or folder: it must be the store's top folder, the one that holds `zarr.json`. |
+| `… is not a readable model store (Failed to fetch)` (Node: `fetch failed`) | The server did not answer, or the browser blocked the answer. Check that the server is running and sends CORS headers. A plain-HTTP URL is blocked from the HTTPS Pages site, except `http://127.0.0.1` and `http://localhost`: serve the store over HTTPS, or from `127.0.0.1`. |
+| `… is not a readable model store (Unexpected response status …)` | The server answered with an error. Check that it answers Range requests, including suffix ranges ([How to choose and serve a model store](serve-model-store.md#from-a-web-host)). Use `serve-store.mjs`, not `python -m http.server`. |
 | `… model store format … is not supported (expected 0.3)` | The store is from another VoxNorm version. Use an nmzarr 0.3 store, such as `models_v03.zarr`. |
-| `…: unsupported model design (…)` | The marker was fitted with another model design than the one the app implements. The app refuses it rather than give wrong z-scores. |
-| A plain-HTTP URL that fails from the Pages site | Browsers block plain HTTP from an HTTPS page, except `http://127.0.0.1` and `http://localhost`. Serve the store over HTTPS, or from `127.0.0.1`. |
+| `…: unsupported model design (…)` or `…: unsupported model sizes (…)` | The marker was fitted with another model design than the one the app implements. The app refuses it rather than give wrong z-scores. |
 
 ### "… no ComBat model found (FA.npz, MD.npz, …)"
 
-The folder holds no file with a marker's name. The files must be named `FA.npz`, `MD.npz`, `ICVF.npz`, `ISOVF.npz` or `OD.npz`.
+The folder holds no file with a marker's name. The files must be named `FA.npz`, `MD.npz`, `ICVF.npz`, `ISOVF.npz` or `OD.npz`. Over a URL, the app asks for each name in turn and takes an answer of 403, 404 or 410 as "no model for that marker".
+
+### "…/FA.npz: … (is the server reachable, and does it allow CORS?)" or "…/FA.npz: HTTP …"
+
+The ComBat URL did not answer, or answered with another error than 403, 404 or 410. Check the URL, and that the server sends CORS headers, as for a [model store](serve-model-store.md#from-a-web-host).
 
 ### "Batch … is not in the ComBat model(s) for …"
 

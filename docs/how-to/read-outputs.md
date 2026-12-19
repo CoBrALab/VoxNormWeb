@@ -69,7 +69,7 @@ The line under the viewer gives the position and the true z of the voxel under t
 
 The viewer draws the z-map interpolated between its 2 mm voxels, so colours blend at the edges. Trust the readout, not the colour, for a voxel's value.
 
-## Show the z-maps over the subject's anatomy (maps mode)
+## Show the z-maps over a background image (maps mode)
 
 Drop a T1-weighted or FLAIR image that is registered to UK Biobank space on **Background image**. Any resolution works. The app checks that it covers the maps' field of view, but not that it is registered. It changes only the display.
 

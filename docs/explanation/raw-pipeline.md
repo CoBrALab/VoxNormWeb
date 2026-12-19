@@ -1,6 +1,6 @@
 # The raw pipeline
 
-In raw mode, the app reproduces VoxNorm's preprocessing in the browser, from a T1 and a diffusion series to the five maps in UK Biobank space, and then scores those maps as in maps mode. This page explains each stage, the tool it uses, and why. The code is [`packages/voxnormweb/src/pipeline/index.js`](../../packages/voxnormweb/src/pipeline/index.js). Its comments name the VoxNorm step each stage follows (`a01`–`a05` for anatomy and registration, `d01`–`d05` for diffusion).
+In raw mode, the app reproduces VoxNorm's preprocessing in the browser, from a T1 and a diffusion series to the five maps in UK Biobank space, and then scores those maps as in maps mode. This page explains each stage, the tool it uses, and why. The code is [`packages/voxnormweb/src/pipeline/index.js`](../../packages/voxnormweb/src/pipeline/index.js). Its comments name the VoxNorm step each stage follows (`a01`–`a05` for the T1 and the registration, `d01`–`d05` for diffusion).
 
 The aim is to match VoxNorm as closely as possible, and to know where each remaining difference comes from. There are no pass/fail thresholds. How close it is now is in [Fidelity](fidelity.md).
 
@@ -40,7 +40,7 @@ Every input is checked before the first tool runs: the correction, the phase-enc
 | Bias correction | ANTs N4 (WebAssembly) | VoxNorm's arguments, weighted by the mask. One thread: the threaded ITK build's result depends slightly on the thread count, while one thread matches ANTs byte for byte. |
 | Denoising | ANTs DenoiseImage, Rician | The longest step. Run in z-slabs with a 16-slice halo, one single-threaded module per slab, which gives the one-thread result exactly ([#28](https://github.com/CoBrALab/VoxNormWeb/pull/28)). |
 | `t1_norm` | JavaScript | Truncate to the masked quantiles, then scale the whole image to 0–100. |
-| Tissue probabilities | SynthSeg (WebGPU) | Full mode, not `--fast`, as VoxNorm runs `mri_synthseg`. The posteriors are resampled onto the T1's grid. |
+| Tissue probabilities | SynthSeg (WebGPU) | Full mode, not `--fast`, as VoxNorm runs `mri_synthseg`. The tissue probabilities (GM, WM, CSF) are resampled onto the T1's grid. |
 
 SynthSeg is the one step on the GPU. Its largest buffer takes 288 bytes per padded voxel, so a whole 1 mm head (about 4 GiB) does not fit in most browsers' buffer limits. The app runs it on a crop around the brain that keeps SynthSeg's 32-voxel grid and intensity rescale, sized to the device's limit. The fit is checked right after SynthStrip, so a device that is too small fails in a minute, not after the denoising. Whether the crop gives VoxNorm's tissue maps on a real GPU at 1 mm is still to be checked ([#23](https://github.com/CoBrALab/VoxNormWeb/issues/23)).
 
@@ -52,7 +52,7 @@ Echo-planar diffusion images are stretched or compressed along the phase-encodin
 
 **With a reverse phase-encoding image: B-spline PE-polar.** Two images with opposite phase encoding are distorted in opposite directions, and the field that makes them agree is the distortion. VoxNorm uses FSL's topup for this. The app uses B-spline PE-polar (`@neurodesk/pepolar`, from [neurodesk/webapps#1135](https://github.com/neurodesk/webapps/pull/1135)), a clean-room estimator of topup's model, with its defaults as in upstream's sdc app. Its field agrees with topup's at r 0.995 with a slope of 1.01. It replaced PyHySCO, whose field had the right shape but was 12–28% too weak ([#47](https://github.com/CoBrALab/VoxNormWeb/pull/47)).
 
-The field can differ from topup's by a constant offset. A constant offset moves the whole image along the phase-encoding axis, which no method can tell apart from head motion between the two b0s. The FA-to-T1 registration absorbs it.
+B-spline PE-polar estimates the head's rigid motion between the two images together with the field. The field can still differ from topup's by a constant offset. A constant offset moves the whole image along the phase-encoding axis, which no method can tell apart from head motion between the two b0s. The FA-to-T1 registration absorbs it.
 
 **Without one: SyN-SDC with the T1.** The field is estimated by registering the mean b0 to the T1 along the phase-encoding axis only, with greedy and no distortion prior ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). It takes the T1 already bias-corrected and denoised. VoxNorm uses Synb0-DisCo (a network that synthesizes an undistorted b0 from the T1) and then topup. The two fields agree poorly (r 0.04–0.59), and this is the largest difference between the app and VoxNorm. Bringing Synb0-DisCo or another method to the browser is open ([#34](https://github.com/CoBrALab/VoxNormWeb/issues/34), [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)).
 
@@ -88,7 +88,7 @@ There is no intermediate template. VoxNorm can register ADNI subjects through an
 
 ## Maps in UK Biobank space
 
-As VoxNorm's `a05`: each marker goes through warp ∘ affine ∘ rigid with a 4th-order B-spline, is denoised in UK Biobank space (DenoiseImage, Gaussian, scaled within its own extent) and is masked by its own extent and the T1 brain mask. The tissue maps go through warp ∘ affine with Gaussian interpolation. From here, the maps are scored exactly as in maps mode.
+As VoxNorm's `a05`: each marker goes through warp ∘ affine ∘ rigid with a 4th-order B-spline, is denoised in UK Biobank space (DenoiseImage, Gaussian, scaled within its own extent) and is masked by its own extent and the T1 brain mask. ISOVF is the exception, as in `a05`: it is scaled and masked by the T1 brain mask alone, not by its own extent. The tissue maps go through warp ∘ affine with Gaussian interpolation. From here, the maps are scored exactly as in maps mode.
 
 ## Back to the subject's T1
 

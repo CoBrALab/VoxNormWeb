@@ -13,6 +13,8 @@ What the app and the command line take and write. Terms are defined in the [glos
 | Age | years | yes | Decimal digits (`66` or `66.5`), above 0 and up to 120. |
 | Sex | `female` or `male` | yes | |
 | Background image | NIfTI-1, 3-D, any resolution | no | App only. A T1-weighted or FLAIR image registered to UK Biobank space. Display only. |
+| Model store | nmzarr 0.3 folder; in the app also a URL | yes | See [the store](store-format.md) and [How to choose and serve a model store](../how-to/serve-model-store.md). The command line takes folders only. |
+| ComBat models | a folder (or, in the app, a URL) of `<MARKER>.npz` files from `voxnorm combat --mode fit` | no | App only. With them, the scan's batch is required. See [How to harmonize with ComBat models](../how-to/use-combat-models.md). |
 
 ### The grid
 
@@ -29,10 +31,10 @@ The marker comes from the file name without `.nii` or `.nii.gz`, as a separate w
 | ICVF | `ICVF`, `NDI` |
 | ISOVF | `ISOVF`, `FWF`, `FISO` |
 | OD | `OD`, `ODI` |
-| probCSF | `probCSF` |
-| probWM | `probWM` |
+| probCSF | `probCSF`; also `CSF` when the name ends in `_probseg` |
+| probWM | `probWM`; also `WM` when the name ends in `_probseg` |
 
-A name that names no role, or more than one (for example `space-FA_label-WM_probseg`), is not guessed. In the app, choose its role in the list next to it. On the command line, give `--marker FILE=MARKER`.
+`CSF` and `WM` alone name a tissue map only in a BIDS `*_probseg` name, because elsewhere they may name a mask. A name that names no role, or more than one (for example `space-FA_label-WM_probseg`), is not guessed. In the app, choose its role in the list next to it. On the command line, give `--marker FILE=MARKER`.
 
 ### Voxels that are not scored
 
@@ -42,17 +44,18 @@ A voxel is scored only where all of these hold:
 - the map's value is a number other than 0;
 - both tissue probabilities are above −10⁻⁶ and are numbers, so that log(p + 10⁻⁶) is finite;
 - for ISOVF, the FA map's value is a number other than 0;
-- the voxel model was trained at the subject's sex.
+- the voxel model was trained at every one of the subject's levels (sex, scanner and sequence);
+- the computed z is a finite number.
 
 ## Raw mode inputs
 
-**Raw DWI and T1** in the app.
+**Raw DWI and T1** in the app. The model store, and optionally ComBat models, are given as in maps mode.
 
 | Input | Format | Required | How the app finds it |
 |---|---|---|---|
 | T1-weighted image | NIfTI-1, 3-D | yes | The last image named `*_T1w.nii[.gz]`; without one, the only image that fits no other role |
-| DWI series | NIfTI-1, 4-D | yes | An image with a `.bval` and `.bvec` of the same stem; with two, the one with more volumes |
-| `.bval`, `.bvec` | FSL text | yes | Same stem as the series. `.bvec` has 3 rows. |
+| DWI series | NIfTI-1, 4-D | yes | An image with a `.bval` of the same stem (its `.bvec` is needed to run, not to be found); with two, the one with more volumes |
+| `.bval`, `.bvec` | FSL text | yes, for the series | Same stem as the series. `.bvec` has 3 rows. A reverse series needs its `.bval` only. |
 | Sidecar | BIDS JSON | no | Same stem as the series. `PhaseEncodingDirection` and `TotalReadoutTime` are read. |
 | Phase-encoding direction | `i`, `i-`, `j`, `j-`, `k` or `k-` | yes | From the sidecar, or chosen by hand |
 | Reverse phase-encoding image | NIfTI-1 | no | The second series (with its `.bval`; its first b0 is used), or, without one, the last image named `*_epi.nii[.gz]` (its first volume is used) |

@@ -39,7 +39,7 @@ With the data of the [first tutorial](../tutorials/score-maps.md), it prints `55
 | `@neurodesk/voxnormweb/pipeline/t1` | browser and Node | [`src/pipeline/t1.js`](../../packages/voxnormweb/src/pipeline/t1.js) |
 | `@neurodesk/voxnormweb/pipeline/settings` | browser and Node | [`src/pipeline/settings.js`](../../packages/voxnormweb/src/pipeline/settings.js) |
 | `@neurodesk/voxnormweb/pipeline/greedy-runner` | browser and Node | [`src/pipeline/greedy-runner.js`](../../packages/voxnormweb/src/pipeline/greedy-runner.js) |
-| `@neurodesk/voxnormweb/synthetic-store` | Node (writing); any (in memory) | [`src/synthetic-store.js`](../../packages/voxnormweb/src/synthetic-store.js) |
+| `@neurodesk/voxnormweb/synthetic-store` | Node (it imports `node:fs/promises` and `node:path`) | [`src/synthetic-store.js`](../../packages/voxnormweb/src/synthetic-store.js) |
 
 ## `@neurodesk/voxnormweb`
 
@@ -99,7 +99,7 @@ The main entry point re-exports these modules.
 | `gatherToStore(map, mapping)` | The map's values in store voxel order |
 | `scatterToNifti(…)`, `scatterMaskToNifti(…)` | The z-map and the out-of-range mask on the map's grid, as `.nii.gz` bytes |
 | `displayNifti(…)`, `UNSCORED_DISPLAY` | The viewer's display copy |
-| `readBackground(name, file)`, `fieldOfViewOverlap(a, b)` | A background image's header, and how much of the z-map it covers |
+| `readBackground(name, file)`, `fieldOfViewOverlap(background, zmap)` | A background image's header, and the fraction (0–1) of the z-map's bounding box that the background's box covers |
 | `voxelAtMm(header)` | The voxel at a world position |
 
 ### ComBat ([`combat/index.d.ts`](../../packages/voxnormweb/src/combat/index.d.ts))
@@ -144,6 +144,7 @@ The raw DWI and T1 pipeline ([`pipeline/index.d.ts`](../../packages/voxnormweb/s
 | `CORRECTIONS` | `["reverse", "syn", "none"]` |
 | `READOUT_TIME` | 0.05 s: the readout time used when the sidecar gives none |
 | `readVolume(bytes)`, `writeNifti(volume, options?)` | NIfTI I/O as float32 `Volume`s |
+| `withData(like, data, frames?)` | A `Volume` with new voxels on another volume's grid |
 | `RawInputs`, `RawTemplates`, `RawTools`, `RawResult`, `StepId`, `Correction`, `Volume` | Types |
 | `comInit`, `maskedPercentile`, `nmDenoise`, `resampleToUkb`, `faInT1`, `reverseFirstB0`, `withoutElapsed` | Stage helpers, exported so stages can be rerun from saved intermediates and tested |
 
@@ -163,7 +164,7 @@ VoxNorm's tool settings ([`settings.d.ts`](../../packages/voxnormweb/src/pipelin
 
 ## `@neurodesk/voxnormweb/synthetic-store`
 
-A small store with random parameters, maps and ComBat models on its grid, for tests, `self-check` and the tutorial ([`synthetic-store.d.ts`](../../packages/voxnormweb/src/synthetic-store.d.ts)). Nothing in it is fitted to data.
+A small store with random parameters, maps and ComBat models on its grid, for tests, `self-check` and the tutorial. Node only ([`synthetic-store.d.ts`](../../packages/voxnormweb/src/synthetic-store.d.ts)). Nothing in it is fitted to data.
 
 | Export | Description |
 |---|---|

@@ -64,7 +64,7 @@ The no-reverse-PE column was measured on 2026-12-17; PR #49 changed only the rev
 | Step | Agreement with VoxNorm (median over sessions) |
 |---|---|
 | T1 reorient, SynthStrip, N4, denoising, `t1_norm` | r 1.0000; mask Dice 1.000 |
-| SynthSeg posteriors (full mode) | r 1.0000 |
+| SynthSeg tissue probabilities (full mode) | r 1.0000 |
 | Field with a reverse image, against topup (100 pairs, 2026-12-16) | r 0.995 [0.956–0.999], slope 1.01 |
 | Field without one, SyN-SDC against Synb0-DisCo + topup | r 0.04–0.59; about 60% of the spread |
 | Eddy mask | Dice 0.95; no effect on the maps |

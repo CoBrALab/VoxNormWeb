@@ -7,7 +7,7 @@ This guide is for people who change the code or the docs: how to set up, how a c
 You need:
 
 - Git, and Node 22.12 or later with corepack. pnpm 11.7 is pinned in `package.json`; corepack installs it.
-- For raw mode's WebAssembly (shoreline, B-spline PE-polar and threaded greedy, which upstream does not commit): Rust with the `nightly-2025-11-15` toolchain, its `rust-src` component and the `wasm32-unknown-unknown` target, and `wasm-pack` 0.13.1, `wasm-opt` and `wasm-bindgen-cli`. The first `pnpm dev` or `pnpm build` builds them when they are missing. The deploy workflow (`.github/workflows/deploy-pages.yml`) installs the same versions. Without Rust, you can still work on maps mode, the package and the command line.
+- For raw mode's WebAssembly (shoreline, B-spline PE-polar and threaded greedy, which upstream does not commit): Rust with the `nightly-2025-11-15` toolchain, its `rust-src` component and the `wasm32-unknown-unknown` target, and `wasm-pack` 0.13.1, `wasm-opt` and `wasm-bindgen-cli`. `pnpm dev` and `pnpm build` build them whenever their `wasm/` folders are missing, so on a fresh clone both need Rust, in maps mode too. The deploy workflow (`.github/workflows/deploy-pages.yml`) installs the same versions. Without Rust, `pnpm test`, the package and the command line still work; to run the app, copy those three `wasm/` folders (`vendor/webapps/packages/{shoreline,pepolar,greedy}/wasm`) from a checkout that has them.
 
 Then:
 
@@ -81,7 +81,7 @@ The docs follow [Diátaxis](https://diataxis.fr/): tutorials to learn, how-to gu
 - Write short sentences in plain English. Name the controls as the page labels them, in bold.
 - Put numbers that a run measures in [docs/results.md](docs/results.md), with their date, and link to them.
 - Record a design decision with alternatives as an ADR in `apps/voxnormweb/docs/adr/`.
-- The two READMEs under `apps/` and `packages/` are exported upstream. Link from them to `docs/` with full `https://github.com/CoBrALab/VoxNormWeb/blob/main/…` URLs, so the links also work there.
+- Every file under `apps/voxnormweb/` and `packages/voxnormweb/` is exported upstream, including their READMEs (`apps/voxnormweb/README.md`, `apps/voxnormweb/assets/README.md`, `packages/voxnormweb/README.md`, `packages/voxnormweb/validation/raw-pipeline/README.md`), the glossary and the ADRs. Link from them to `docs/` with full `https://github.com/CoBrALab/VoxNormWeb/blob/main/…` URLs, so the links also work there.
 - Run `pnpm check:docs`. It checks every relative link and anchor, every link to this repository's files on GitHub, and that the command line reference shows the current `--help`.
 
 ## Licence
