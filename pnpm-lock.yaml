@@ -133,8 +133,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@niivue/nv-mcp':
-        specifier: 1.0.0-rc.296
-        version: 1.0.0-rc.296(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.258(@webgpu/types@0.1.74))
+        specifier: 1.0.0-rc.301
+        version: 1.0.0-rc.301(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.258(@webgpu/types@0.1.74))
       '@playwright/test':
         specifier: link:../../node_modules/@playwright/test
         version: link:../../node_modules/@playwright/test
@@ -244,11 +244,11 @@ importers:
         specifier: 1.4.20261029
         version: 1.4.20261029
       '@niivue/niivue':
-        specifier: 1.0.0-rc.295
-        version: 1.0.0-rc.295(@webgpu/types@0.1.74)
+        specifier: 1.0.0-rc.300
+        version: 1.0.0-rc.300(@webgpu/types@0.1.74)
       freebrowse:
         specifier: 2.6.2
-        version: 2.6.2(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.4(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0))
+        version: 2.6.2(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.4(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0))
     devDependencies:
       jsdom:
         specifier: 24.1.3
@@ -610,8 +610,8 @@ packages:
   '@niivue/niivue@1.0.0-rc.14':
     resolution: {integrity: sha512-QJtugUVRxTb0dpOyVxK65ufXK0zF5xp7uMw9S+aIDfXgd6ffJvRSJuqwyfgnNzMwH8TKHE+znApYW00sCiVECQ==}
 
-  '@niivue/niivue@1.0.0-rc.295':
-    resolution: {integrity: sha512-kFQI1rMcPH5f1Ie/Yc4K66cVIXRAHZ026YilH4RcpdIvr9dlJHjUmjJx1iZFMO5kIvAskVAmxBtIW6j3duny8g==}
+  '@niivue/niivue@1.0.0-rc.300':
+    resolution: {integrity: sha512-3EtdmdMD3WkzGaV0RGXgmk6upRNL/G7Jrxf+Ol4yAdyRQSuEW2QCbowxe6oHK49BuFIHvfmELe0KsYuvdo436w==}
     peerDependencies:
       '@webgpu/types': '>=0.1.69'
 
@@ -629,10 +629,10 @@ packages:
       '@niivue/dcm2niix':
         optional: true
 
-  '@niivue/nv-mcp@1.0.0-rc.296':
-    resolution: {integrity: sha512-E7IQ+65EUGpp1kZDrrEbzmKneuGNTalPa94p97k4zCHH63bNAAMLjGZ5rv3zhkSlY7QcY90eScTsU0dwvDYqXA==}
+  '@niivue/nv-mcp@1.0.0-rc.301':
+    resolution: {integrity: sha512-Rn++q6WoOf5QaI5OF5GE9y5FRcPwVRpdlAcH21KkUNOn7kdQUkU3JKX6S04aWGzrGar+r5ho/Bh+MvAg+2Jr1w==}
     peerDependencies:
-      '@niivue/niivue': 1.0.0-rc.295
+      '@niivue/niivue': 1.0.0-rc.300
       '@niivue/uikit': 1.0.0-rc.258
     peerDependenciesMeta:
       '@niivue/niivue':
@@ -2340,7 +2340,7 @@ snapshots:
       nifti-reader-js: 0.8.0
       zarrita: 0.7.5
 
-  '@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74)':
+  '@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74)':
     dependencies:
       '@niivue/uikit': 1.0.0-rc.258(@webgpu/types@0.1.74)
       '@webgpu/types': 0.1.74
@@ -2350,24 +2350,24 @@ snapshots:
       gl-matrix: 3.4.4
       nifti-reader-js: 0.8.1
 
-  '@niivue/nv-ext-drawing@1.0.0-rc.291(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))':
+  '@niivue/nv-ext-drawing@1.0.0-rc.291(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))':
     dependencies:
-      '@niivue/niivue': 1.0.0-rc.295(@webgpu/types@0.1.74)
+      '@niivue/niivue': 1.0.0-rc.300(@webgpu/types@0.1.74)
 
-  '@niivue/nv-ext-tile@1.0.0-rc.200(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))':
+  '@niivue/nv-ext-tile@1.0.0-rc.200(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))':
     dependencies:
       '@niivue/geotiff-rs': 3.1.0-rc.0
-      '@niivue/niivue': 1.0.0-rc.295(@webgpu/types@0.1.74)
+      '@niivue/niivue': 1.0.0-rc.300(@webgpu/types@0.1.74)
       '@niivue/zarrita-rs': 0.7.5-rc.1
     optionalDependencies:
       '@niivue/dcm2niix': 1.4.20261029
 
-  '@niivue/nv-mcp@1.0.0-rc.296(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.258(@webgpu/types@0.1.74))':
+  '@niivue/nv-mcp@1.0.0-rc.301(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))(@niivue/uikit@1.0.0-rc.258(@webgpu/types@0.1.74))':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2(zod@4.6.7)
       zod: 4.6.7
     optionalDependencies:
-      '@niivue/niivue': 1.0.0-rc.295(@webgpu/types@0.1.74)
+      '@niivue/niivue': 1.0.0-rc.300(@webgpu/types@0.1.74)
       '@niivue/uikit': 1.0.0-rc.258(@webgpu/types@0.1.74)
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -3038,11 +3038,11 @@ snapshots:
 
   forwarded@0.2.0: {}
 
-  freebrowse@2.6.2(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.4(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)):
+  freebrowse@2.6.2(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.4(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)):
     dependencies:
-      '@niivue/niivue': 1.0.0-rc.295(@webgpu/types@0.1.74)
-      '@niivue/nv-ext-drawing': 1.0.0-rc.291(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))
-      '@niivue/nv-ext-tile': 1.0.0-rc.200(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.295(@webgpu/types@0.1.74))
+      '@niivue/niivue': 1.0.0-rc.300(@webgpu/types@0.1.74)
+      '@niivue/nv-ext-drawing': 1.0.0-rc.291(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))
+      '@niivue/nv-ext-tile': 1.0.0-rc.200(@niivue/dcm2niix@1.4.20261029)(@niivue/niivue@1.0.0-rc.300(@webgpu/types@0.1.74))
       '@radix-ui/react-checkbox': 1.4.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-label': 2.1.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-radio-group': 1.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
