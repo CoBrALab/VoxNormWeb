@@ -8,7 +8,7 @@
 //   - in the browser, SynthSeg on a brain-sized crop (cropForSynthseg; CSF r 0.993–0.999 with mri_synthseg);
 //     tools may also run SynthSeg at a coarser voxel size (synthsegVoxelSizeMm, for testing on devices
 //     with small GPU buffers), which does not reproduce a01's tissue maps;
-//   - eddy currents and motion by shoreline; its mask is BET f=0.6 on the uncorrected first b0;
+//   - eddy currents and motion by shoreline (neurodesk/webapps#1172 or later); its mask is BET f=0.6 on the uncorrected first b0;
 //   - greedy-rs (neurodesk/webapps#1154 or later) in place of C++ Greedy and antsApplyTransforms:
 //     the same registration (a02's NMI rigid; a03's two-channel T1 + FA NCC affine and compositive
 //     deformable stages with fixed and moving masks) and ITK's BSpline/Gaussian interpolators; GenericLabel is
@@ -211,6 +211,13 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
     };
     const args = ["--imain=dwi.nii", "--mask=mask.nii", "--acqp=acqp", "--index=index", "--bvecs=bvecs", "--bvals=bvals", "--out=out",
       "--niter=5", "--fwhm=2", "--flm=quadratic", "--slm=linear", "--ff=5", "--resamp=jac", `--model=${bvals.length - plan.shells[0].count >= 72 ? "shore" : "gp"}`, "--repol", "--ol_type=sw"];
+    if (inputs.correction === "reverse") {
+      // `--peas_pe`: on the reverse-PE route, when interspersed b0s anchor 6-DOF head motion
+      // across the shells, restricting PEAS to translation along the PE axis avoids cross-contrast
+      // MI Z-drift; shoreline falls back to 6-DOF PEAS when b0s are not interspersed or PE polarity
+      // varies. SyN-SDC and no-field routes keep 6-DOF PEAS.
+      args.push("--peas_pe");
+    }
     if (field) {
       files["field.nii"] = f32(field);
       args.push("--field=field.nii");
