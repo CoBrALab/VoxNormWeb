@@ -38,6 +38,10 @@ const SYNTHSEG_VOXEL = process.env.VOXNORMWEB_RAW_SYNTHSEG_VOXEL;
 const THREADS = process.env.VOXNORMWEB_RAW_THREADS;
 // VOXNORMWEB_RAW_KEEP=1: also save raw_intermediate.zip, the UKB-space maps and every intermediate.
 const KEEP = process.env.VOXNORMWEB_RAW_KEEP === "1";
+// A folder holding Synb0-DisCo's model files (synb0-assets.ts), served locally until upstream hosts them.
+const SYNB0_MODELS = process.env.VOXNORMWEB_SYNB0_MODELS;
+// A correction to choose in place of the one the files give (e.g. synb0 on a session with a reverse image).
+const CORRECTION = process.env.VOXNORMWEB_RAW_CORRECTION;
 
 // The app's isolation service worker would fetch around Playwright's routes; vite preview sends the headers itself.
 test.use({ serviceWorkers: "block", launchOptions: { args: ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--enable-features=Vulkan", "--disable-vulkan-surface"] } });
@@ -45,8 +49,15 @@ test.use({ serviceWorkers: "block", launchOptions: { args: ["--enable-unsafe-web
 test.describe("raw DWI + T1", () => {
   test.skip(!SESSION || !STORE || !AGE || !SEX, "set VOXNORMWEB_RAW_SESSION, VOXNORMWEB_RAW_AGE, VOXNORMWEB_RAW_SEX and NMZARR_STORE");
   let server;
-  test.beforeAll(async () => { server = await serveStore(STORE); });
-  test.afterAll(() => server?.close());
+  let synb0Server;
+  test.beforeAll(async () => {
+    server = await serveStore(STORE);
+    if (SYNB0_MODELS) synb0Server = await serveStore(SYNB0_MODELS);
+  });
+  test.afterAll(() => {
+    server?.close();
+    synb0Server?.close();
+  });
 
   test("a raw session runs to z-maps", async ({ page, context }, testInfo) => {
     test.setTimeout(HOURS * 3600_000);
@@ -66,7 +77,11 @@ test.describe("raw DWI + T1", () => {
     });
     page.on("pageerror", (error) => lines.push(`${stamp()} [pageerror] ${error.message}`));
     const files = ["anat", "dwi"].flatMap((dir) => readdirSync(join(SESSION, dir)).filter((name) => /\.(nii\.gz|nii|bval|bvec|json)$/.test(name)).map((name) => join(SESSION, dir, name)));
-    const query = new URLSearchParams({ ...(SYNTHSEG_VOXEL ? { synthsegVoxelSize: SYNTHSEG_VOXEL } : {}), ...(KEEP ? { keepIntermediate: "" } : {}) });
+    const query = new URLSearchParams({
+      ...(SYNTHSEG_VOXEL ? { synthsegVoxelSize: SYNTHSEG_VOXEL } : {}),
+      ...(KEEP ? { keepIntermediate: "" } : {}),
+      ...(synb0Server ? { synb0Models: `http://127.0.0.1:${synb0Server.address().port}/` } : {}),
+    });
     const saving = [];
     page.on("download", (download) => {
       if (download.suggestedFilename() === "raw_intermediate.zip") saving.push(download.saveAs(testInfo.outputPath("raw_intermediate.zip")));
@@ -75,12 +90,16 @@ test.describe("raw DWI + T1", () => {
     await expect(page.locator("#modeRaw")).toBeChecked();
     await page.locator("#rawInput").setInputFiles(files);
     await expect(page.locator("#rawFileList")).toContainText("T1:");
+    if (CORRECTION) {
+      await page.locator("#advancedSettings > summary").click();
+      await page.locator("#correction").selectOption(CORRECTION);
+    }
     await page.locator("#age").fill(AGE);
     await page.locator("#sex").selectOption(SEX);
     await page.locator("#storeUrl").fill(`http://127.0.0.1:${server.address().port}/`);
     await page.locator("#storeUrl").dispatchEvent("change");
     if (THREADS) {
-      await page.locator("#advancedSettings > summary").click();
+      if (!CORRECTION) await page.locator("#advancedSettings > summary").click();
       await page.locator("#threads").fill(THREADS);
     }
     await expect(page.locator("#runButton")).toBeEnabled();

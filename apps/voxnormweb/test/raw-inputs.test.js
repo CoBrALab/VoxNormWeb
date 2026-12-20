@@ -21,6 +21,15 @@ test("a BIDS session sorts into T1, series, gradients, sidecar and reverse image
   assert.equal(defaultCorrection(sorted), "reverse");
 });
 
+test("without a reverse image: Synb0-DisCo when its files can be fetched, else SyN-SDC", () => {
+  const files = ["a_T1w.nii.gz", "a_dwi.nii.gz", "a_dwi.bval", "a_dwi.bvec"].map(file);
+  const sorted = sortRawFiles(files, new Map([[files[2], 65]]));
+  assert.equal(defaultCorrection(sorted), "syn");
+  assert.equal(defaultCorrection(sorted, { synb0: true }), "synb0");
+  assert.deepEqual(missingForRun(sorted, { direction: "j", correction: "synb0", synb0: true }), []);
+  assert.match(missingForRun(sorted, { direction: "j", correction: "synb0" }).join(), /Synb0-DisCo's model files/);
+});
+
 test("the series is the one with more volumes, whatever the order", () => {
   const files = ["b_dwi.nii", "b_dwi.bval", "b_dwi.bvec", "a_dwi.nii", "a_dwi.bval", "a_dwi.bvec", "anat.nii.gz"].map(file);
   const sorted = sortRawFiles(files, new Map([[files[1], 6], [files[4], 65]]));

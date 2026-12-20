@@ -20,7 +20,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               <span>Drop the T1, the DWI series with its .bval, .bvec and .json, and an optional reverse phase-encoding image (NIfTI)</span>
             </label>
-            <p class="nd-hint">Preprocessed in this browser as VoxNorm does: 20 to 60 minutes, and needs WebGPU. <span class="nd-info-icon" tabindex="0" aria-label="About raw data">i<span class="nd-info-tooltip">The app preprocesses the data, registers it to UK Biobank space, scores it, then takes the z-maps back to the subject's T1. T1: SynthStrip, N4, denoising and SynthSeg. DWI: susceptibility correction (B-spline PE-polar with a reverse phase-encoding image, otherwise SyN-SDC with the T1), shoreline for eddy currents and motion, and DTI and NODDI fits. Then greedy registration to the UK Biobank template. The results differ from VoxNorm's mainly through the susceptibility correction. Files can be added in turn, for example anat/ then dwi/.</span></span></p>
+            <p class="nd-hint">Preprocessed in this browser as VoxNorm does: 20 to 60 minutes, and needs WebGPU. <span class="nd-info-icon" tabindex="0" aria-label="About raw data">i<span class="nd-info-tooltip">The app preprocesses the data, registers it to UK Biobank space, scores it, then takes the z-maps back to the subject's T1. T1: SynthStrip, N4, denoising and SynthSeg. DWI: susceptibility correction (B-spline PE-polar with a reverse phase-encoding image, otherwise Synb0-DisCo or SyN-SDC with the T1), shoreline for eddy currents and motion, and DTI and NODDI fits. Then greedy registration to the UK Biobank template. The results differ from VoxNorm's mainly through the susceptibility correction. Files can be added in turn, for example anat/ then dwi/.</span></span></p>
             <div id="rawFileList" class="nd-file-info" hidden></div>
             <button id="clearRawButton" class="nd-btn nd-btn-secondary" type="button" hidden>Remove raw files</button>
             <div class="nd-field">
@@ -121,10 +121,11 @@
             <div class="nd-section-content">
               <div class="nd-field">
                 <label for="correction">Susceptibility correction
-                  <span class="nd-info-icon" tabindex="0" aria-label="About the susceptibility correction">i<span class="nd-info-tooltip">Chosen from the files: B-spline PE-polar (topup's model, a clean-room implementation) when a reverse phase-encoding image is loaded, otherwise SyN-SDC with the T1, registered with greedy. None skips the correction.</span></span>
+                  <span class="nd-info-icon" tabindex="0" aria-label="About the susceptibility correction">i<span class="nd-info-tooltip">Chosen from the files: B-spline PE-polar (topup's model, a clean-room implementation) when a reverse phase-encoding image is loaded. Otherwise Synb0-DisCo, as VoxNorm: its network makes an undistorted b0 from the T1, and B-spline PE-polar estimates the field against it; until its model files are hosted, SyN-SDC with the T1, registered with greedy. None skips the correction.</span></span>
                 </label>
                 <select id="correction">
                   <option value="reverse">B-spline PE-polar (reverse phase-encoding image)</option>
+                  <option value="synb0">Synb0-DisCo (T1, no reverse image)</option>
                   <option value="syn">SyN-SDC (T1, no reverse image)</option>
                   <option value="none">None</option>
                 </select>

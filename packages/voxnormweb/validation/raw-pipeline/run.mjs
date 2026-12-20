@@ -14,7 +14,7 @@ import { nodeTools } from "./node-tools.mjs";
 
 const [session, output, correctionArg] = process.argv.slice(2);
 if (!session || !output) {
-  console.error("usage: run.mjs <bids session dir> <output dir> [reverse|syn|none]");
+  console.error("usage: run.mjs <bids session dir> <output dir> [reverse|synb0|syn|none]");
   process.exit(2);
 }
 // A stale NM_PIPELINE matters only when neither NM_UKB_TEMPLATES nor VOXNORM is given.
@@ -47,7 +47,7 @@ const counts = await Promise.all(series.map(async (s) => (await readFile(join(se
 const order = series.map((s, i) => [s, counts[i]]).sort((a, b) => b[1] - a[1]).map(([s]) => s);
 const [main, reverse] = order;
 const sidecar = JSON.parse(await readFile(join(session, "dwi", `${main}.json`), "utf8"));
-const correction = correctionArg ?? (reverse ? "reverse" : "syn");
+const correction = correctionArg ?? (reverse ? "reverse" : "synb0");
 const read = (name) => readFile(join(session, "dwi", name));
 const ext = (stem) => dwiFiles.find((n) => n.startsWith(`${stem}.nii`));
 

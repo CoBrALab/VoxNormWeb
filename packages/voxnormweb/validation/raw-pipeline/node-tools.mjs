@@ -169,6 +169,24 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       const field = await readVolume(result.files[sdcNames("dwi.nii").field]);
       return field.data;
     },
+    // Synb0-DisCo (neurodesk/webapps#1236) on one b0 and the T1 as given: the sdc package's own Node
+    // runtime (MindGrab, N4 and greedy in single-threaded workers, onnxruntime-node, single-threaded
+    // B-spline PE-polar), so the field is the module the upstream evaluation validated. The model
+    // files come from SYNB0_DIR (else the sdc package's cache): they are not hosted yet.
+    async fieldFromSynb0({ b0, t1, phaseEncodingDirection, totalReadoutTime }) {
+      const sdcDir = process.env.SDC_DIR ? dirUrl(process.env.SDC_DIR) : pkg("sdc/").href;
+      const { correctSynb0 } = await import(new URL("src/synb0/pipeline.js", sdcDir).href);
+      const synb0 = await import(new URL("src/synb0/node.js", sdcDir).href);
+      const assets = await synb0.readAssets({ directory: process.env.SYNB0_DIR || synb0.defaultAssetDirectory(), offline: true });
+      const result = await correctSynb0({
+        dwi: b0, bval: "0\n", bvec: "0\n0\n0\n", sidecar: null, fileName: "dwi.nii", t1w: t1,
+        phaseEncodingDirection, totalReadoutTime, assets,
+        runtime: await synb0.nodeRuntime({ threads: Math.min(threads, 8) }),
+        onProgress: ({ stage, done, total, line }) => !line && (!total || done === total) && onLog(`Synb0-DisCo: ${stage}${total ? ` ${done}/${total}` : ""}`),
+      });
+      const read = async (name) => (await readVolume(result.files[result.names[name]])).data;
+      return { field: await read("field"), synthetic: await read("synthetic"), registrationDice: result.qc.registrationDice, warning: result.qc.warning };
+    },
     async shoreline({ files, args }) {
       return runShoreline({ api: shorelineGlue, files, args, onLog: (line) => onLog(withoutElapsed(line)) });
     },

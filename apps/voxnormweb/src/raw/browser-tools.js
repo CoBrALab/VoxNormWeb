@@ -20,6 +20,7 @@ import synthsegManifest from "@neurodesk/synthseg/manifest";
 import synthsegWasm from "@neurodesk/synthseg/wasm?url";
 import { acqparamsText, loadPepolar, runPepolar } from "@neurodesk/pepolar";
 import { correctSusceptibility } from "@neurodesk/sdc/syn";
+import { correctSynb0 } from "@neurodesk/sdc/synb0";
 import { browserRuntime as synRuntime } from "@neurodesk/sdc/syn/browser";
 import { brainMask } from "@neurodesk/runtime-support/mindgrab";
 import { loadShoreline, runShoreline } from "@neurodesk/shoreline";
@@ -34,6 +35,7 @@ import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnor
 import { readVolume, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { describePlan, threadPlan } from "./threads.js";
 import { denoiseInSlabs } from "./denoise-slabs.js";
+import { SYNB0_ASSETS } from "./synb0-assets.ts";
 
 /** The opposite BIDS phase-encoding direction: the reverse-PE b0, the pair's second frame. */
 const opposite = (direction) => (direction.endsWith("-") ? direction.slice(0, -1) : `${direction}-`);
@@ -43,6 +45,23 @@ const fetchBytes = async (url, what) => {
   if (!response.ok) throw new Error(`${what} did not load (HTTP ${response.status}).`);
   return new Uint8Array(await response.arrayBuffer());
 };
+
+/** Posts one message to a new module worker and resolves with its reply ({ error } rejects). */
+function runWorkerOnce(url, message) {
+  const worker = new Worker(url, { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onerror = (event) => { worker.terminate(); reject(new Error(event.message || "A worker failed.")); };
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data?.error !== undefined) reject(new Error(data.error));
+      else resolve(data);
+    };
+    worker.postMessage(message);
+  });
+}
+
+/** gzip in the browser, for the derivatives correctSynb0 writes (only the field and synthetic b0 are read back). */
+const gzip = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 
 /** Runs dtifit-worker.js on one selection of volumes and resolves with its tensor maps. */
 function runDtifitWorker(url, message) {
@@ -72,10 +91,11 @@ async function synthsegMaxVoxels() {
 
 /**
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, pepolarThreads, pepolarSingle, bet, mindgrab, fitWorker,
- *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs
+ *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs; synb0Models, the folder of the
+ *   Synb0-DisCo files (synb0-assets.ts), or null while they are not hosted
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
  * @param onLog a line for the technical log
- * @param onProgress a line of a tool's progress (B-spline PE-polar, shoreline, SyN-SDC), for the status bar only
+ * @param onProgress a line of a tool's progress (B-spline PE-polar, shoreline, SyN-SDC, Synb0-DisCo), for the status bar only
  */
 export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {}, onProgress = () => {} }) {
   const maxVoxels = await synthsegMaxVoxels();
@@ -215,6 +235,55 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
         onProgress: (event) => event?.stage && onProgress(`SyN-SDC: ${event.stage}`),
       });
       return (await readVolume(result.files[result.names.field])).data;
+    },
+    // Synb0-DisCo (neurodesk/webapps#1236): @neurodesk/sdc's correctSynb0 on the series' first b0 and the
+    // T1 as given, with this worker's tools in place of the sdc app's single-threaded workers:
+    // - greedy: the `greedy` above (threaded with plan.greedy threads, or the single-threaded build), as
+    //   SyN-SDC's calls; both give the same bytes;
+    // - pepolar: B-spline PE-polar in this worker, threaded with plan.pepolar threads (the same field as
+    //   the single-threaded build), with the synthetic b0 as an undistorted target (readout 0);
+    // - the five folds: ONNX Runtime Web's WebAssembly backend in this worker, one session at a time, on
+    //   the threads SynthStrip set (ONNX Runtime fixes its thread count when it first starts);
+    // - N4 (default settings, weighted by MindGrab's mask): the sdc package's N4 worker, single-threaded.
+    // The files are fetched once, checked against their SHA-256 and kept in the browser's cache.
+    async fieldFromSynb0({ b0, t1, phaseEncodingDirection, totalReadoutTime }) {
+      if (!urls.synb0Models) throw new Error("Synb0-DisCo's model files are not hosted yet: choose SyN-SDC, or give the folder that holds them.");
+      const assets = {};
+      for (const [name, integrity] of Object.entries(SYNB0_ASSETS)) {
+        onProgress(`Synb0-DisCo: loading ${name}`);
+        assets[name] = new Uint8Array(await fetchModel({ url: new URL(name, urls.synb0Models).href, integrity }));
+      }
+      ort.env.wasm.wasmPaths = { wasm: ortWasm, mjs: ortModule };
+      const runtime = {
+        mindgrab: async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask,
+        n4T1: async (image, weight) => (await runWorkerOnce(urls.n4Worker, { image, weight, kernel: { module: urls.n4Module }, profile: "default" })).output,
+        greedy: createGreedyRunner(greedyModule, greedy),
+        async pepolar({ image, acqparams, options }, { onLog: log } = {}) {
+          pepolar ??= await loadPepolar({ threadsUrl: urls.pepolarThreads, singleUrl: urls.pepolarSingle, threads: plan.pepolar });
+          return runPepolar({ api: pepolar.api, image, acqparams, options, onLog: log });
+        },
+        async infer({ model, input, shape }) {
+          const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+          try {
+            const outputs = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", input, shape) });
+            return Float32Array.from(outputs[session.outputNames[0]].data);
+          } finally {
+            await session.release();
+          }
+        },
+        gzip,
+      };
+      const result = await correctSynb0({
+        dwi: b0, bval: "0\n", bvec: "0\n0\n0\n", sidecar: null, fileName: "dwi.nii", t1w: t1,
+        phaseEncodingDirection, totalReadoutTime, assets, runtime,
+        onProgress: ({ stage, done, total, line }) => {
+          const level = line && /^level (\d+)\/(\d+)/.exec(line);
+          if (level) onProgress(`Synb0-DisCo: field, level ${level[1]} of ${level[2]}`);
+          else if (!line) onProgress(`Synb0-DisCo: ${stage}${total ? ` ${done + (stage === "network" ? 1 : 0)} of ${total}` : ""}`);
+        },
+      });
+      const read = async (name) => (await readVolume(result.files[result.names[name]])).data;
+      return { field: await read("field"), synthetic: await read("synthetic"), registrationDice: result.qc.registrationDice, warning: result.qc.warning };
     },
     async shoreline({ files, args }) {
       shoreline ??= await loadShoreline({ threadsUrl: urls.shorelineThreads, singleUrl: urls.shorelineSingle, threads: plan.shoreline });
