@@ -81,7 +81,8 @@ Files are added to the ones already given. A file with the name of one already g
 | Choice | When the app chooses it | Method |
 |---|---|---|
 | `reverse`: B-spline PE-polar | a reverse image is given | the field from the series' first b0 and the reverse image's b0 |
-| `syn`: SyN-SDC | no reverse image | the field from a registration of the mean b0 to the T1 |
+| `synb0`: Synb0-DisCo | no reverse image, and the model files can be fetched (`?synb0Models=<folder URL>` until they are hosted) | a synthetic undistorted b0 from the T1 and the series' first b0, then B-spline PE-polar between that b0 and the synthetic one |
+| `syn`: SyN-SDC | no reverse image, and no Synb0-DisCo model files | the field from a registration of the mean b0 to the T1 |
 | `none` | never; chosen by hand | no field |
 
 ### Threads
@@ -93,11 +94,12 @@ Files are added to the ones already given. A file with the name of one already g
 | SynthStrip (ONNX Runtime) | the budget |
 | DenoiseImage | the budget, as z-slabs run at once |
 | NODDI fit | the budget, as chunk workers |
-| B-spline PE-polar | the budget, at most 8 |
+| B-spline PE-polar (also Synb0-DisCo's field) | the budget, at most 8 |
+| Synb0-DisCo's five network folds (ONNX Runtime, one after another) | SynthStrip's threads |
 | shoreline | the budget, at most 8 |
-| greedy (registrations, SyN-SDC's registrations, the native view) | the budget, at most 8; 1 runs the single-threaded build |
-| N4, BET, the DTI fit, SyN-SDC's N4, field fit and unwarp | 1 |
-| MindGrab (SyN-SDC's EPI mask) | its own pool |
+| greedy (registrations, Synb0-DisCo's and SyN-SDC's registrations, the native view) | the budget, at most 8; 1 runs the single-threaded build |
+| N4, BET, the DTI fit, Synb0-DisCo's N4, SyN-SDC's N4, field fit and unwarp | 1 |
+| MindGrab (Synb0-DisCo's T1 mask, SyN-SDC's EPI mask) | its own pool |
 
 Every tool but the NODDI workers needs a cross-origin isolated page. Without isolation, preprocessing does not start.
 

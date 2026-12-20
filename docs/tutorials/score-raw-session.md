@@ -43,7 +43,7 @@ The status line at the bottom names each step as it starts, and the bar shows th
 2. T1 bias correction (N4)
 3. T1 denoising (Rician): the longest step
 4. Tissue probabilities (SynthSeg)
-5. Susceptibility field (here SyN-SDC, with the T1)
+5. Susceptibility field (here SyN-SDC, with the T1, since Synb0-DisCo's model files are not hosted yet)
 6. Eddy currents and motion (shoreline)
 7. DTI and NODDI fits
 8. FA → T1 (rigid) and the FA channel

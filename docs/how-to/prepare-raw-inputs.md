@@ -54,16 +54,17 @@ A reverse image is a short scan with the opposite phase-encoding direction, for 
 
 It must have the same dimensions as the series. The app takes it voxel for voxel, as VoxNorm's topup does: it does not compare the two images' affines. If the head moved between the two scans, B-spline PE-polar estimates that rigid motion together with the field ([#46](https://github.com/CoBrALab/VoxNormWeb/issues/46)).
 
-With a reverse image, the app uses B-spline PE-polar for the distortion field. Without one, it uses SyN-SDC with the T1, which agrees much less with VoxNorm (see [Fidelity](../explanation/fidelity.md)).
+With a reverse image, the app uses B-spline PE-polar for the distortion field. Without one, it uses Synb0-DisCo with the T1, as VoxNorm does, when its model files can be fetched, and SyN-SDC with the T1 otherwise. Both agree less with VoxNorm than the reverse-image route (see [Fidelity](../explanation/fidelity.md)).
 
 ## Check the correction before you run
 
 Open **Subject → Advanced settings → Susceptibility correction**. The app chooses it from the files:
 
 - **B-spline PE-polar (reverse phase-encoding image)** when it found a reverse image;
+- **Synb0-DisCo (T1, no reverse image)** otherwise, when its model files can be fetched. They are not hosted yet, so this choice is greyed out unless the page URL names a folder that holds them (`?synb0Models=<folder URL>`, for testing);
 - **SyN-SDC (T1, no reverse image)** otherwise.
 
-If the reverse image you dropped is not detected, the box says SyN-SDC: check the reverse image's name. Choose **None** only to test: the maps are then not corrected for distortion.
+If the reverse image you dropped is not detected, the box says Synb0-DisCo or SyN-SDC: check the reverse image's name. Choose **None** only to test: the maps are then not corrected for distortion.
 
 ## Check that the app is ready
 

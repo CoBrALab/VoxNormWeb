@@ -14,8 +14,9 @@ flowchart TD
   n4 --> den[Denoising<br/>DenoiseImage, Rician]
   den --> seg[Tissue probabilities<br/>SynthSeg]
   den --> norm[t1_norm<br/>scale 0 to 100]
-  DWI[DWI series] --> field[Susceptibility field<br/>B-spline PE-polar or SyN-SDC]
+  DWI[DWI series] --> field[Susceptibility field<br/>B-spline PE-polar, Synb0-DisCo or SyN-SDC]
   REV[Reverse PE image] -.-> field
+  reorient -.->|Synb0-DisCo| field
   den -.->|SyN-SDC| field
   field --> eddy[Eddy currents and motion<br/>shoreline]
   DWI --> eddy
@@ -54,7 +55,11 @@ Echo-planar diffusion images are stretched or compressed along the phase-encodin
 
 B-spline PE-polar estimates the head's rigid motion between the two images together with the field. The field can still differ from topup's by a constant offset. A constant offset moves the whole image along the phase-encoding axis, which no method can tell apart from head motion between the two b0s. The FA-to-T1 registration absorbs it.
 
-**Without one: SyN-SDC with the T1.** The field is estimated by registering the mean b0 to the T1 along the phase-encoding axis only, with greedy and no distortion prior ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). It takes the T1 already bias-corrected and denoised. VoxNorm uses Synb0-DisCo (a network that synthesizes an undistorted b0 from the T1) and then topup. The two fields agree poorly (r 0.04–0.59), and this is the largest difference between the app and VoxNorm. Bringing Synb0-DisCo or another method to the browser is open ([#34](https://github.com/CoBrALab/VoxNormWeb/issues/34), [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)).
+**Without one: Synb0-DisCo with the T1, as VoxNorm.** VoxNorm runs Synb0-DisCo: a network makes an undistorted b0 from the T1 and the distorted b0, and topup estimates the field between the real b0 and the synthetic one. The app runs the same network, Synb0-DisCo v3.1's five folds in ONNX, through `@neurodesk/sdc`'s port ([neurodesk/webapps#1236](https://github.com/neurodesk/webapps/pull/1236), [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)). It gives the port the same inputs as VoxNorm gives the container: the series' first b0 and the T1 as given. Neurodesk tools replace the container's: MindGrab for the brain mask, N4 for FreeSurfer's bias correction, greedy for `epi_reg` and the MNI registration, and B-spline PE-polar for topup, with the synthetic b0 as a target that the field does not distort (readout 0, [neurodesk/webapps#1235](https://github.com/neurodesk/webapps/pull/1235)) and the steps of Synb0-DisCo's `synb0.cnf`. shoreline then gets the field as on the reverse-image route.
+
+The network's weights were trained on HCP and BLSA data, and upstream has not yet decided whether it may redistribute them, so the model files are not hosted. Until they are, the app offers Synb0-DisCo only when the page URL names a folder that holds them (`?synb0Models=`, for testing). Otherwise it uses SyN-SDC.
+
+**The fallback: SyN-SDC with the T1.** The field is estimated by registering the mean b0 to the T1 along the phase-encoding axis only, with greedy and no distortion prior ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). It takes the T1 already bias-corrected and denoised. Its field agrees poorly with topup's and with Synb0-DisCo's (see [Results](../results.md)).
 
 **The readout time** scales the field in Hz into a displacement, and eddy scales it back, so its value does not change the maps. The app takes the sidecar's `TotalReadoutTime`, or 0.05 s, and does not ask for it ([#27](https://github.com/CoBrALab/VoxNormWeb/issues/27)).
 

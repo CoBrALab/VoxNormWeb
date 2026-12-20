@@ -36,7 +36,7 @@ The gradient files do not match the series. Check that they come from the same c
 
 ### "The reverse-PE image's dimensions (…) differ from the series' (…)."
 
-The reverse image must have the same matrix as the series. If your reverse image was acquired with another matrix, it cannot be used: remove it, and the app uses SyN-SDC.
+The reverse image must have the same matrix as the series. If your reverse image was acquired with another matrix, it cannot be used: remove it, and the app uses Synb0-DisCo or SyN-SDC.
 
 ### "NODDI needs two shells…" or "NODDI needs ≥ 12 directions on each shell…" in the log
 
@@ -46,7 +46,7 @@ The series supports DTI only. The app makes FA and MD and scores them, and makes
 
 - Check **Advanced settings → Threads**: the default is 8, or fewer if the browser reports fewer.
 - Other heavy tabs or programs slow the run down.
-- Without a reverse image, the SyN-SDC field takes a few minutes more.
+- Without a reverse image, the Synb0-DisCo or SyN-SDC field takes a few minutes more, and Synb0-DisCo first downloads its model files (about 400 MB, kept in the browser's cache).
 
 ## Maps mode
 
