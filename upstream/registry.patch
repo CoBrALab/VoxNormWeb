@@ -13,10 +13,10 @@ index 000000000..ad8bd4278
 +
 +`@neurodesk/voxnormweb` holds the store reader, the float64 kernel and the image I/O the app scores with, and a command line that runs them on a local model store folder: `voxnormweb --store STORE --age 72 --sex female --prob-csf probCSF.nii.gz --prob-wm probWM.nii.gz FA.nii.gz MD.nii.gz` writes the same files as the app, and `voxnormweb self-check` scores a generated store. It has no release yet; one follows the public model store.
 diff --git a/docs/architecture/offline-executables.md b/docs/architecture/offline-executables.md
-index 66538f62a..0ecbd3d90 100644
+index d47749921..6b3e097db 100644
 --- a/docs/architecture/offline-executables.md
 +++ b/docs/architecture/offline-executables.md
-@@ -233,6 +233,7 @@ Paths in this table are relative to the repository root. Existing implementation
+@@ -239,6 +239,7 @@ Paths in this table are relative to the repository root. Existing implementation
  | `mri2vid` | Volume-to-video conversion | `packages/mri2vid/bin/mri2vid.js` runs the app's readers, series selection and frame pipeline from `packages/mri2vid`, draws frames into buffers and encodes VP9 with libvpx (libav.js WebAssembly) into the app's muxers; `exes/node-cli` packages it for Linux x64, Windows x64 and macOS arm64. Its release check holds frame count, size, timing and key frames to the recorded Chromium videos. WebM frame PSNR compares with both recorded browser frames and rendered source; MP4 frame PSNR compares with rendered source. Windowing, rotation and stretching remain web-only; MP4 is VP9, not H.264. |
  | `reproin` | ReproIn DICOM to BIDS conversion | `reproinx` (rordenlab/reproin-rs) runs the app's Rust post-pass with native dcm2niix; reproin-rs builds and releases it. `packages/reproin/release.json` pins its release assets (`tag`, sha256, bytes), which Standalone links; `apps/reproin/validation/cli-check.mjs` compares its output with the web app's ZIP. The macOS binaries are unsigned (the instructions clear the quarantine flag); signing and notarization in reproin-rs remain a follow-up. |
  | `surfannotate` | No default batch equivalent | Manual surface ROI drawing and vertex selection. Excluded from this rollout. |
@@ -25,13 +25,13 @@ index 66538f62a..0ecbd3d90 100644
  | `dicomview` | No default batch equivalent | Interactive DICOM browsing. Its batch steps already ship as command lines: dcm2niix for conversion and dicompare for protocol summaries and checks. |
  | `pipeline-builder` | No default batch equivalent | Writes NeuroFlow workflows rather than processing images. `neuroflow-mcp` validates and runs exported workflows from the command line. |
 diff --git a/registry/app-information.yml b/registry/app-information.yml
-index 0cb8881f5..edf9c6488 100644
+index 8965e96f9..a8dff9550 100644
 --- a/registry/app-information.yml
 +++ b/registry/app-information.yml
-@@ -7451,3 +7451,115 @@ apps:
-         title: Observational Health Data Sciences and Informatics (OHDSI)
-         reference: "Hripcsak G, Duke JD, Shah NH, Reich CG, Huser V, Schuemie MJ, et al. Observational Health Data Sciences and Informatics (OHDSI): Opportunities for Observational Researchers. Studies in Health Technology and Informatics. 2015;216:574–578."
-         doi: 10.3233/978-1-61499-564-7-574
+@@ -8047,3 +8047,115 @@ apps:
+         title: NiiVue
+         reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
+         url: https://github.com/niivue/niivue
 +  voxnormweb:
 +    about:
 +      - "A normative model describes how a brain measure varies across a healthy population. This app scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a z-score map for each. It starts either from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image) or from maps already registered to the UK Biobank 2 mm template with the person's SynthSeg CSF and white-matter probability maps. From raw data it follows VoxNorm's preprocessing: SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with B-spline PE-polar (reverse phase encoding) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
@@ -145,10 +145,10 @@ index 0cb8881f5..edf9c6488 100644
 +        reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
 +        url: https://github.com/niivue/niivue
 diff --git a/registry/apps.yml b/registry/apps.yml
-index e02bf4d2c..0795264fa 100644
+index a5fc6c785..8471be2b8 100644
 --- a/registry/apps.yml
 +++ b/registry/apps.yml
-@@ -6852,3 +6852,28 @@ apps:
+@@ -7336,3 +7336,28 @@ apps:
        shared_runtime: false
        browser_test: true
        release: false
@@ -178,13 +178,13 @@ index e02bf4d2c..0795264fa 100644
 +      browser_test: true
 +      release: false
 diff --git a/registry/offline-assets.lock.json b/registry/offline-assets.lock.json
-index 1140b081b..4e994ec0a 100644
+index a6add8bda..b7eba985d 100644
 --- a/registry/offline-assets.lock.json
 +++ b/registry/offline-assets.lock.json
-@@ -11858,6 +11858,10 @@
-       "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.30.0/dist/duckdb-browser-eh.worker.js",
-       "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.30.0/dist/duckdb-eh.wasm",
-       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/e3f36e611007d458578f0a583e1376beabb2784e/omop/clinical-examples-v3/synthea_breast_cancer_omop.zip"
+@@ -12274,6 +12274,10 @@
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/c0739a11c27be49cb4f9febbdef807db28de3a6e/videpe/examples/ieeg/sub-synth_task-rest_desc-spkavgall_ieeg.vhdr",
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/c0739a11c27be49cb4f9febbdef807db28de3a6e/videpe/examples/ieeg/sub-synth_task-rest_desc-spkavgall_ieeg.eeg",
+       "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/c0739a11c27be49cb4f9febbdef807db28de3a6e/videpe/examples/ieeg/sub-synth_electrodes.tsv"
 +    ],
 +    "voxnormweb": [
 +      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/9b298dcfacc708cce6d79a6b6aa161a8acaefcf9/synthstrip/models/synthstrip-nocsf-browser.onnx",
@@ -193,11 +193,11 @@ index 1140b081b..4e994ec0a 100644
    }
  }
 diff --git a/registry/offline-assets.sources.json b/registry/offline-assets.sources.json
-index 9050848f9..e7541be83 100644
+index b7db5e16b..4d94b4e4e 100644
 --- a/registry/offline-assets.sources.json
 +++ b/registry/offline-assets.sources.json
-@@ -15031,6 +15031,22 @@
-         "bytes": 297063,
+@@ -15415,6 +15415,22 @@
+         "bytes": 10497,
          "kind": "example"
        }
 +    ],
@@ -220,22 +220,22 @@ index 9050848f9..e7541be83 100644
    },
    "exclusions": [],
 diff --git a/registry/standalone-exceptions.json b/registry/standalone-exceptions.json
-index 45a3952e9..951db1c77 100644
+index a4a336693..8cc47baba 100644
 --- a/registry/standalone-exceptions.json
 +++ b/registry/standalone-exceptions.json
-@@ -176,5 +176,6 @@
-   "omop-sql-studio": "OMOP SQL Workbench runs through the browser OMOP workspace and its automation contract",
-   "omop-fhir-bridge": "FHIR R4 → OMOP CDM runs through the browser OMOP workspace and its automation contract",
-   "omop-phenotype-eval": "Phenotype Validation & Eval runs through the browser OMOP workspace and its automation contract",
--  "omop-oncology": "Oncology Episodes & Regimens runs through the browser OMOP workspace and its automation contract"
-+  "omop-oncology": "Oncology Episodes & Regimens runs through the browser OMOP workspace and its automation contract",
+@@ -178,5 +178,6 @@
+   "frap-kinetics": "FRAP Kinetics runs through the browser FRAP workspace and its automation contract",
+   "flim-phasor": "FLIM Phasor runs through the browser FLIM phasor workspace and its automation contract",
+   "emg-explorer": "EMG Explorer runs through the browser sEMG workspace and its automation contract",
+-  "videpe": "VIDEPE runs through the browser EEG/neuroimaging viewer workspace and its automation contract"
++  "videpe": "VIDEPE runs through the browser EEG/neuroimaging viewer workspace and its automation contract",
 +  "voxnormweb": "packages/voxnormweb/bin/voxnormweb.js scores a local model store folder; a release waits on a public model store"
  }
 diff --git a/registry/standalone.json b/registry/standalone.json
-index f30312f9b..1a8ec71c1 100644
+index fc903423e..c97a0c1b0 100644
 --- a/registry/standalone.json
 +++ b/registry/standalone.json
-@@ -6459,6 +6459,13 @@
+@@ -6744,6 +6744,13 @@
        "assets": [],
        "downloads": [],
        "containers": []
@@ -250,13 +250,13 @@ index f30312f9b..1a8ec71c1 100644
    },
    "scanners": {
 diff --git a/scripts/lib/e2e-test-data.mjs b/scripts/lib/e2e-test-data.mjs
-index d199e7b46..bbb69d89c 100644
+index 43b9d3d16..3bd3e7529 100644
 --- a/scripts/lib/e2e-test-data.mjs
 +++ b/scripts/lib/e2e-test-data.mjs
-@@ -291,6 +291,11 @@ export const unpublished = {
-   SCT_E2E_LESION_MS: 'SCT tutorial MS image has no redistribution licence; use a local sct_tutorial_data copy',
+@@ -292,6 +292,11 @@ export const unpublished = {
    CAROTID_FLOW_EXAMPLE: "the requesting lab's export, not licensed for release",
    TOPOFIT_SURFACE_REPLAY: 'OpenRecon validation surfaces, not licensed for release',
+   SDC_SYNB0_SESSION_DIR: 'Synb0-DisCo weights await the maintainers\' data-use decision (models/sdc-synb0.manifest.json), and no whole-brain DWI and T1w session is on the dataset yet',
 +  NMZARR_STORE: 'voxnormweb: the UK Biobank-derived model store is not yet cleared for redistribution; e2e/synthetic.spec.js covers the app with a generated store',
 +  VOXNORMWEB_E2E_DIR: 'voxnormweb: reference z-maps of a real subject (UK Biobank-space maps), not licensed for release',
 +  VOXNORMWEB_RAW_SESSION: 'voxnormweb: a real subject\'s raw DWI and T1 (one BIDS session), not licensed for release',
@@ -266,10 +266,10 @@ index d199e7b46..bbb69d89c 100644
  
  // With `cpu`, only the app's CPU subset; for an app without one, nothing.
 diff --git a/test/app-information.test.mjs b/test/app-information.test.mjs
-index cbc9719ab..74dc410dc 100644
+index 74808c209..99a9448ec 100644
 --- a/test/app-information.test.mjs
 +++ b/test/app-information.test.mjs
-@@ -174,6 +174,7 @@ const REQUIRED_METHODS = {
+@@ -209,6 +209,7 @@ const REQUIRED_METHODS = {
    edgereg: ['afni.nimh.nih.gov', '10.1016/j.jneumeth.2016.03.001', 'github.com/niivue/niivue'],
    ants: ['10.1038/s41598-021-87564-6', '10.1016/j.neuroimage.2010.09.025', '10.1016/j.neuroimage.2026.122074', '10.1016/j.jneumeth.2016.03.001'],
    'carotid-flow': ['10.5281/zenodo.18712355', '10.1177/00359157740676P113', '10.1016/j.jneumeth.2016.03.001', 'github.com/niivue/niivue'],
