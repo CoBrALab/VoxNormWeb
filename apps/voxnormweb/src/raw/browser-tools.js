@@ -27,7 +27,7 @@ import noddiWasm from "@neurodesk/noddi/wasm?url";
 import { fitVolume } from "@neurodesk/noddi/fit-pool";
 import * as greedySingle from "@neurodesk/greedy/wasm-single";
 import * as greedyModule from "@neurodesk/greedy";
-import { createGreedyRunner } from "@neurodesk/voxnormweb/pipeline/greedy-runner";
+import { createGreedyRunner } from "./greedy-runner.js";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
 import { readVolume, runSynb0, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";

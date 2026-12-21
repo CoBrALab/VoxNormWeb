@@ -1,5 +1,6 @@
-// runtime.greedy for @neurodesk/sdc (Synb0-DisCo's registrations), on a greedy instance already loaded:
-// the browser app's (threaded or single-threaded) and the Node validation tools' alike.
+// runtime.greedy for @neurodesk/sdc (Synb0-DisCo's registrations), on the greedy instance the pipeline
+// worker has already loaded (threaded or single-threaded; browser-tools.js). In Node, Synb0-DisCo runs on
+// the sdc package's own runtime instead.
 
 /** The methods @neurodesk/sdc's runtime.greedy contract names, and @neurodesk/greedy's function for each. */
 const METHODS = {

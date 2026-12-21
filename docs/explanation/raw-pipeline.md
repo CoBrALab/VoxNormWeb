@@ -58,7 +58,7 @@ B-spline PE-polar estimates the head's rigid motion between the two images toget
 
 The model files (five network folds and three MNI images, about 400 MB) come from neurodesk's Hugging Face dataset at a pinned commit. The app downloads them on the first run without a reverse image, checks each file's size and SHA-256, and keeps them in the browser's cache.
 
-**No SyN-SDC.** The app once offered SyN-SDC, which estimates the field by registering the mean b0 to the T1 along the phase-encoding axis ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). Its z-maps agreed with VoxNorm's less than Synb0-DisCo's in every session and for every marker (see [Results](../results.md#without-a-reverse-image-synb0-disco-against-voxnorms-topup-route-2026-12-20)), so it was removed.
+**No SyN-SDC.** The app once offered SyN-SDC, which estimates the field by registering the mean b0 to the T1 along the phase-encoding axis ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). Its z-maps agreed with VoxNorm's less than Synb0-DisCo's in every session and for every marker (see [Results](../results.md#without-a-reverse-image-synb0-disco-against-voxnorms-topup-route-2026-12-20)), so it was removed ([ADR-0005](../../apps/voxnormweb/docs/adr/0005-syn-sdc-removed.md)).
 
 **The readout time** scales the field in Hz into a displacement, and eddy scales it back, so its value does not change the maps. The app takes the sidecar's `TotalReadoutTime`, or 0.05 s, and does not ask for it ([#27](https://github.com/CoBrALab/VoxNormWeb/issues/27)).
 

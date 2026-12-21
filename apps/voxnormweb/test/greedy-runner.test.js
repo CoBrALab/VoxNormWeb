@@ -1,7 +1,7 @@
-// @neurodesk/sdc's greedy runner (Synb0-DisCo), shared by the browser app and the Node validation tools.
+// @neurodesk/sdc's greedy runner (Synb0-DisCo) for the browser tools.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGreedyRunner } from "../src/pipeline/greedy-runner.js";
+import { createGreedyRunner } from "../src/raw/greedy-runner.js";
 
 const api = { name: "loaded instance" };
 const greedy = {

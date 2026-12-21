@@ -53,8 +53,6 @@ const MARKER_MAPS = Object.freeze(["FA", "MD", "ICVF", "OD"]);
  * synthetic undistorted b0 (Synb0-DisCo, as VoxNorm's d02 without a reverse scan), or none.
  */
 export const CORRECTIONS = Object.freeze(["reverse", "synb0", "none"]);
-/** The corrections whose field is topup's model (B-spline PE-polar), as VoxNorm's d02 on both of its routes. */
-const PEPOLAR_FIELDS = new Set(["reverse", "synb0"]);
 /**
  * The total readout time (s) when the sidecar gives none. Field estimation divides by the readout
  * time and eddy's acqp multiplies by it again, so any one value used for both gives the same
@@ -256,15 +254,13 @@ async function rawPipeline({ inputs, templates, tools, onStep = () => {}, onLog 
     };
     const args = ["--imain=dwi.nii", "--mask=mask.nii", "--acqp=acqp", "--index=index", "--bvecs=bvecs", "--bvals=bvals", "--out=out",
       "--niter=5", "--fwhm=2", "--flm=quadratic", "--slm=linear", "--ff=5", "--resamp=jac", `--model=${bvals.length - plan.shells[0].count >= 72 ? "shore" : "gp"}`, "--repol", "--ol_type=sw"];
-    if (PEPOLAR_FIELDS.has(inputs.correction)) {
-      // `--peas_pe`: with a topup-model field (reverse-PE b0 or Synb0-DisCo, which VoxNorm follows
-      // with the same eddy), when interspersed b0s anchor 6-DOF head motion across the shells,
-      // restricting PEAS to translation along the PE axis avoids cross-contrast MI Z-drift;
-      // shoreline falls back to 6-DOF PEAS when b0s are not interspersed or PE polarity varies.
+    if (field) {
+      // Every field is topup's model (B-spline PE-polar, from the reverse-PE b0 or Synb0-DisCo), which
+      // VoxNorm follows with the same eddy. `--peas_pe`: when interspersed b0s anchor 6-DOF head motion
+      // across the shells, restricting PEAS to translation along the PE axis avoids cross-contrast MI
+      // Z-drift; shoreline falls back to 6-DOF PEAS when b0s are not interspersed or PE polarity varies.
       // Without a field, PEAS stays 6-DOF.
       args.push("--peas_pe");
-    }
-    if (field) {
       files["field.nii"] = f32(field);
       args.push("--field=field.nii");
     }

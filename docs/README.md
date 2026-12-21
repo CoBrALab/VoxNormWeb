@@ -45,6 +45,7 @@ Background, design and reasons.
   - [ADR-0002](../apps/voxnormweb/docs/adr/0002-missing-voxels-written-as-zero.md): unmodelled and missing voxels are written as 0.
   - [ADR-0003](../apps/voxnormweb/docs/adr/0003-cpu-f64-only-gpu-retired.md): one float64 kernel on the CPU; the WebGPU predictor is retired.
   - [ADR-0004](../apps/voxnormweb/docs/adr/0004-synb0-preprocessed-t1-alongside-synthseg.md): Synb0-DisCo gets the preprocessed T1 with MindGrab's mask, and runs alongside SynthSeg.
+  - [ADR-0005](../apps/voxnormweb/docs/adr/0005-syn-sdc-removed.md): SyN-SDC is removed; without a reverse image the field comes from Synb0-DisCo only.
 
 ## Results
 
