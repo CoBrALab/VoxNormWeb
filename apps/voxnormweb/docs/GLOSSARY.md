@@ -25,7 +25,7 @@ One subject's SynthSeg probability of CSF (probCSF) or of white matter (probWM) 
 _Avoid_: segmentation, tissue mask, posterior
 
 **Background image**:
-A structural image of the subject shown under a z-map, for display only. In maps mode it is the user's T1-weighted or FLAIR image, registered to UKB space at any resolution. In raw mode it is the subject's processed T1, rigidly turned and moved into UKB orientation (not stretched), with the z-maps taken back onto it.
+A structural image of the subject shown under a z-map, for display only: the subject's processed T1, rigidly turned and moved into UKB orientation (not stretched), with the z-maps taken back onto it.
 _Avoid_: anatomy, underlay, template
 
 **Covariates**:
@@ -77,5 +77,5 @@ A map after its marker's ComBat model removed the batch's location and scale (Vo
 _Avoid_: corrected map, ComBat map
 
 **Out-of-range mask**:
-For one marker, which covariates were clamped at each scored voxel: 1 age, 2 CSF, 4 WM, summed.
+For one marker, which covariates were clamped at each scored voxel: 1 age, 2 CSF, 4 WM, summed. The command line writes it; the app does not.
 _Avoid_: extrapolation map, flag map

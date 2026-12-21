@@ -16,8 +16,7 @@ The oracle is VoxNorm itself: `n01_blr.predict`, its store reader (`n01_store`) 
 | `test/model-store.test.js` | Rows streamed from the real store reproduce the fixtures; levels (Scanner=cheadle, Sequence=UKB) as VoxNorm picks them | \|Δz\| < 10⁻⁶ | pass |
 | `test/end-to-end.test.js` (tier 1) | Whole brain, five markers: maps in, z-maps out, against VoxNorm's `--mode apply` z-maps for the same session | relative < 10⁻⁵, same scored voxels | 0 |
 | `test/cli.test.js` | The command line on a generated store, every voxel against the kernel; and the tier-1 session through the command line | 0 / relative < 10⁻⁵ | 0 / 0 |
-| `e2e/synthetic.spec.js` | Whole UI on a generated store: z-maps and out-of-range masks against the kernel | relative < 10⁻⁶ / exact | pass |
-| `e2e/app.spec.js` | Whole UI on the tier-1 session, five markers, against VoxNorm | relative < 10⁻⁵ | 0 (26 s for five markers) |
+| `e2e/synthetic.spec.js` | Whole UI on a generated store, preprocessing skipped (`?preprocessed`, identity registration): native z-maps against the kernel (2026-12-21) | relative < 10⁻⁶ | 0 |
 
 Tier 1 was checked on one session (age 86, so age is clamped at every voxel).
 

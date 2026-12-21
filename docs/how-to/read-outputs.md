@@ -1,6 +1,6 @@
 # How to read the outputs
 
-This guide shows you how to read the z-maps and masks the app writes, and how to use the viewer's controls. The exact format of each file is in [Inputs and outputs](../reference/inputs-outputs.md#outputs).
+This guide shows you how to read the z-maps the app writes, the masks the command line writes, and how to use the viewer's controls. The exact format of each file is in [Inputs and outputs](../reference/inputs-outputs.md#outputs).
 
 ## Read a z-map
 
@@ -11,7 +11,7 @@ A z-map gives, at each voxel, how many standard deviations the subject's value l
 - **Site effects are not removed** unless you gave [ComBat models](use-combat-models.md). A whole map shifted to one side can be the site, not the subject.
 - **The z-maps are not thresholded or corrected for multiple comparisons.** Many voxels pass |z| > 2 by chance alone.
 
-## Read an out-of-range mask (maps mode)
+## Read an out-of-range mask (command line)
 
 `<MARKER>_outside_range.nii.gz` says, at each scored voxel, which covariates were outside the voxel model's training range and were clamped to its nearest end:
 
@@ -36,11 +36,11 @@ csf_clamped = (mask & 2) > 0
 
 A clamped voxel is still scored, but less reliably: the model has not seen a subject like this one there. An age outside the training population's ages (about 45 to 82) sets bit 1 at most voxels, and the log says so.
 
-Raw runs do not write these masks. The log gives the clamping instead, and **Hide clamped** shows it in the viewer.
+The app does not write these masks. Its log gives the clamping instead, and **Hide clamped** shows it in the viewer.
 
-## Read the native-space downloads (raw mode)
+## Read the native-space downloads
 
-A raw run writes:
+A run in the app writes:
 
 - `<MARKER>_zscore_native.nii.gz`: each z-map at 2 mm, on the subject's T1 orientation and extent;
 - `T1_processed_native.nii.gz`: the processed T1 (bias-corrected, denoised, scaled 0 to 100) on its own grid, in `fslreorient2std` axis order.
@@ -56,7 +56,7 @@ The toolbar above the viewer has:
 | **3-Plane**, **Axial**, **Coronal**, **Sagittal** | The layout |
 | **±\|z\|** | The \|z\| where the colours reach their ends: 3 by default, from 0.5 to 20 |
 | **Overlay** | One opacity for every scored voxel, when **From \|z\|** is off |
-| **From \|z\|** | Over a background, each voxel's opacity grows with \|z\| and is full from the colour limit on |
+| **From \|z\|** | Each voxel's opacity over the T1 grows with \|z\| and is full from the colour limit on |
 | **Hide CSF** | Hides voxels where the subject's CSF probability is above 0.5 (on by default) |
 | **Hide clamped** | Hides voxels of the shown marker where the CSF or WM probability was clamped (age is not counted) |
 
@@ -68,12 +68,6 @@ The line under the viewer gives the position and the true z of the voxel under t
 - `hidden (CSF)` or `hidden (clamped)` where the voxel is hidden.
 
 The viewer draws the z-map interpolated between its 2 mm voxels, so colours blend at the edges. Trust the readout, not the colour, for a voxel's value.
-
-## Show the z-maps over a background image (maps mode)
-
-Drop a T1-weighted or FLAIR image that is registered to UK Biobank space on **Background image**. Any resolution works. The app checks that it covers the maps' field of view, but not that it is registered. It changes only the display.
-
-In raw mode, the app shows the subject's processed T1 itself.
 
 ## Save every output at once
 

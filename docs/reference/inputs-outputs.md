@@ -2,9 +2,9 @@
 
 What the app and the command line take and write. Terms are defined in the [glossary](../../apps/voxnormweb/docs/GLOSSARY.md).
 
-## Maps mode inputs
+## Command line inputs
 
-**Maps in UK Biobank space** in the app; the command line always works this way.
+The command line scores maps that are already in UK Biobank space. The app takes raw data only ([Raw data inputs](#raw-data-inputs)) and makes these maps itself.
 
 | Input | Format | Required | Notes |
 |---|---|---|---|
@@ -12,13 +12,11 @@ What the app and the command line take and write. Terms are defined in the [glos
 | `probCSF`, `probWM` | NIfTI-1, 3-D | yes | The subject's SynthSeg CSF and WM probabilities, from 0 to 1. |
 | Age | years | yes | Decimal digits (`66` or `66.5`), above 0 and up to 120. |
 | Sex | `female` or `male` | yes | |
-| Background image | NIfTI-1, 3-D, any resolution | no | App only. A T1-weighted or FLAIR image registered to UK Biobank space. Display only. |
-| Model store | nmzarr 0.3 folder; in the app also a URL | yes | See [the store](store-format.md) and [How to choose and serve a model store](../how-to/serve-model-store.md). The command line takes folders only. |
-| ComBat models | a folder (or, in the app, a URL) of `<MARKER>.npz` files from `voxnorm combat --mode fit` | no | App only. With them, the scan's batch is required. See [How to harmonize with ComBat models](../how-to/use-combat-models.md). |
+| Model store | nmzarr 0.3 folder | yes | See [the store](store-format.md) and [How to choose and serve a model store](../how-to/serve-model-store.md). |
 
 ### The grid
 
-Every map and both tissue maps must sample the UK Biobank 2 mm template grid exactly: 97 × 115 × 97 voxels at 2 mm, the grid of the store's models. Any axis order and direction of that grid is accepted (for example RAS, LAS or MINC's order); the app and the command line match each voxel through the affines. Any other grid is refused with a message that says what differs.
+Every map and both tissue maps must sample the UK Biobank 2 mm template grid exactly: 97 × 115 × 97 voxels at 2 mm, the grid of the store's models. Any axis order and direction of that grid is accepted (for example RAS, LAS or MINC's order); the command line matches each voxel through the affines. Any other grid is refused with a message that says what differs.
 
 ### Markers from file names
 
@@ -34,11 +32,11 @@ The marker comes from the file name without `.nii` or `.nii.gz`, as a separate w
 | probCSF | `probCSF`; also `CSF` when the name ends in `_probseg` |
 | probWM | `probWM`; also `WM` when the name ends in `_probseg` |
 
-`CSF` and `WM` alone name a tissue map only in a BIDS `*_probseg` name, because elsewhere they may name a mask. A name that names no role, or more than one (for example `space-FA_label-WM_probseg`), is not guessed. In the app, choose its role in the list next to it. On the command line, give `--marker FILE=MARKER`.
+`CSF` and `WM` alone name a tissue map only in a BIDS `*_probseg` name, because elsewhere they may name a mask. A name that names no role, or more than one (for example `space-FA_label-WM_probseg`), is not guessed: give `--marker FILE=MARKER`.
 
 ### Voxels that are not scored
 
-A voxel is scored only where all of these hold:
+In the app and on the command line, a voxel is scored only where all of these hold:
 
 - the store has a voxel model of the marker there;
 - the map's value is a number other than 0;
@@ -47,9 +45,9 @@ A voxel is scored only where all of these hold:
 - the voxel model was trained at every one of the subject's levels (sex, scanner and sequence);
 - the computed z is a finite number.
 
-## Raw mode inputs
+## Raw data inputs
 
-**Raw DWI and T1** in the app. The model store, and optionally ComBat models, are given as in maps mode.
+What the app takes.
 
 | Input | Format | Required | How the app finds it |
 |---|---|---|---|
@@ -59,7 +57,10 @@ A voxel is scored only where all of these hold:
 | Sidecar | BIDS JSON | no | Same stem as the series. `PhaseEncodingDirection` and `TotalReadoutTime` are read. |
 | Phase-encoding direction | `i`, `i-`, `j`, `j-`, `k` or `k-` | yes | From the sidecar, or chosen by hand |
 | Reverse phase-encoding image | NIfTI-1 | no | The second series (with its `.bval`; its first b0 is used), or, without one, the last image named `*_epi.nii[.gz]` (its first volume is used) |
-| Age, sex | as in maps mode | yes | |
+| Age | years | yes | Decimal digits (`66` or `66.5`), above 0 and up to 120. |
+| Sex | `female` or `male` | yes | |
+| Model store | nmzarr 0.3 folder or URL | yes | See [the store](store-format.md) and [How to choose and serve a model store](../how-to/serve-model-store.md). |
+| ComBat models | a folder or a URL of `<MARKER>.npz` files from `voxnorm combat --mode fit` | no | With them, the scan's batch is required. See [How to harmonize with ComBat models](../how-to/use-combat-models.md). |
 
 Files are added to the ones already given. A file with the name of one already given replaces it.
 
@@ -105,7 +106,7 @@ Every tool but the NODDI workers needs a cross-origin isolated page. Without iso
 
 ## Outputs
 
-### Maps mode
+### Command line
 
 Written on each input map's own grid (same dimensions, affines and axis order), gzipped.
 
@@ -114,16 +115,16 @@ Written on each input map's own grid (same dimensions, affines and axis order), 
 | `<MARKER>_zscore.nii.gz` | float32 | intent 5 (z-score), `intent_name` `z-score`; `descrip` gives the store family, marker, age and sex; `cal_min` −3, `cal_max` 3 | z; 0 where not scored |
 | `<MARKER>_outside_range.nii.gz` | uint8 | intent 0; `cal_min` 0, `cal_max` 7 | sum of 1 (age), 2 (CSF), 4 (WM) clamped; 0 where nothing was clamped or the voxel was not scored |
 
-z is not clipped. In the app the out-of-range masks are download only.
+z is not clipped.
 
-### Raw mode
+### App
 
 | File | Grid | Data type | Values |
 |---|---|---|---|
 | `<MARKER>_zscore_native.nii.gz` | 2 mm, the T1's orientation and extent | float32, intent 5 | z, interpolated with a 4th-order B-spline from UK Biobank space; 0 outside the scored region |
 | `T1_processed_native.nii.gz` | the T1's own grid, in `fslreorient2std` axis order | float32 | the T1 after N4 and Rician denoising, scaled 0 to 100 |
 
-Raw mode writes no out-of-range masks and no UK Biobank-space files, except with the [`?keepIntermediate`](../how-to/set-threads-and-testing-settings.md#download-every-intermediate-testing-only) testing setting.
+The app writes no out-of-range masks and no UK Biobank-space files, except with the [`?keepIntermediate`](../how-to/set-threads-and-testing-settings.md#download-every-intermediate-testing-only) testing setting.
 
 ### Levels
 

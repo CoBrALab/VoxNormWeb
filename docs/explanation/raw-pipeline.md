@@ -1,6 +1,6 @@
 # The raw pipeline
 
-In raw mode, the app reproduces VoxNorm's preprocessing in the browser, from a T1 and a diffusion series to the five maps in UK Biobank space, and then scores those maps as in maps mode. This page explains each stage, the tool it uses, and why. The code is [`packages/voxnormweb/src/pipeline/index.js`](../../packages/voxnormweb/src/pipeline/index.js). Its comments name the VoxNorm step each stage follows (`a01`–`a05` for the T1 and the registration, `d01`–`d05` for diffusion).
+The app reproduces VoxNorm's preprocessing in the browser, from a T1 and a diffusion series to the five maps in UK Biobank space, and then scores those maps as the command line does. This page explains each stage, the tool it uses, and why. The code is [`packages/voxnormweb/src/pipeline/index.js`](../../packages/voxnormweb/src/pipeline/index.js). Its comments name the VoxNorm step each stage follows (`a01`–`a05` for the T1 and the registration, `d01`–`d05` for diffusion).
 
 The aim is to match VoxNorm as closely as possible, and to know where each remaining difference comes from. There are no pass/fail thresholds. How close it is now is in [Fidelity](fidelity.md).
 
@@ -25,7 +25,7 @@ flowchart TD
   rigid --> ukb[T1 + FA → UK Biobank<br/>greedy affine and deformable]
   ukb --> resample[Maps to UK Biobank space]
   seg --> resample
-  resample --> score[Scoring, as in maps mode]
+  resample --> score[Scoring, as on the command line]
   score --> back[Z-maps back to the T1<br/>inverse warp and affine]
 ```
 

@@ -99,7 +99,7 @@ The upstream pull request is that tree's diff, lockfile included.
 
 Still to do before the upstream pull request:
 
-- a pinned example in `apps/voxnormweb/examples.json`, locked with `scripts/lock-example-assets.mjs`;
+- if upstream asks for an example: a pinned raw session (T1 and DWI) in a new `apps/voxnormweb/examples.json`, locked with `scripts/lock-example-assets.mjs`, and the example selector back in the Input section;
 - the public store (below);
 - move the four UK Biobank templates to the `neurodeskorg/webapps` Hugging Face dataset, as upstream keeps large assets there;
 - then `pnpm audit:interfaces`, `pnpm test:mobile` and `pnpm test:interface-workflows`.

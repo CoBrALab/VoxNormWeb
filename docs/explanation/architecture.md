@@ -46,21 +46,23 @@ flowchart LR
   cli --> nodejs --> score
 ```
 
-### Maps mode
+### Preprocessing
 
-The page reads the maps and tissue maps, opens the store and, for each map, calls `scoreMap`. `scoreMap` matches the map to the store's grid through the affines, harmonizes it if ComBat models are given, streams the marker's voxel models block by block from the store, scores each voxel with the float64 kernel, and writes the z-map and the out-of-range mask on the map's own grid. The page then shows the z-map in the viewer and offers the files for download.
+The raw files go to `worker.js`, which runs `runRawPipeline` off the page. The pipeline does not import any tool. It takes a `RawTools` object, and `browser-tools.js` builds it from the neurodesk packages' browser builds: SynthStrip on ONNX Runtime, N4, DenoiseImage, SynthSeg on WebGPU, BET, B-spline PE-polar, Synb0-DisCo or SyN-SDC, shoreline, the DTI and NODDI fits, and greedy. Several of these start workers of their own (the denoising slabs, the NODDI chunks, the DTI fit).
+
+Cancelling terminates the worker, and with it every worker it started.
+
+### Scoring
+
+The pipeline returns the maps in UK Biobank space, with the tissue maps. The page opens the store and, for each map, calls `scoreMap`. `scoreMap` matches the map to the store's grid through the affines, harmonizes it if ComBat models are given, streams the marker's voxel models block by block from the store, scores each voxel with the float64 kernel, and writes the z-map on the map's own grid.
 
 The page also passes the store reader its `fetch`: for a store at a commit-pinned Hugging Face URL, that `fetch` goes through Cache Storage (`persistent-cache.ts`). The package itself has no cache and no dependency on the app.
 
 Scoring runs on the page's thread. It yields between blocks, so the page stays responsive and **×** can cancel it. A marker takes a few seconds, mostly spent reading the store, so a worker would add copying for no gain.
 
-### Raw mode
+Last, `native-worker.js` runs `nativeOutputs`, which takes the z-maps back to the subject's T1 through the inverse of the registration, for the view and the downloads.
 
-The raw files go to `worker.js`, which runs `runRawPipeline` off the page. The pipeline does not import any tool. It takes a `RawTools` object, and `browser-tools.js` builds it from the neurodesk packages' browser builds: SynthStrip on ONNX Runtime, N4, DenoiseImage, SynthSeg on WebGPU, BET, B-spline PE-polar, Synb0-DisCo or SyN-SDC, shoreline, the DTI and NODDI fits, and greedy. Several of these start workers of their own (the denoising slabs, the NODDI chunks, the DTI fit).
-
-The pipeline returns the maps in UK Biobank space. From there, the page scores them exactly as in maps mode. Last, `native-worker.js` runs `nativeOutputs`, which takes the z-maps back to the subject's T1 through the inverse of the registration, for the view and the downloads.
-
-Cancelling terminates the worker, and with it every worker it started.
+For the fast browser tests, the testing setting `?preprocessed=<url>` replaces the preprocessing with files read from a folder, and the rest of the run is unchanged ([testing settings](../how-to/set-threads-and-testing-settings.md#skip-the-preprocessing-testing-only)).
 
 ### The command line
 
