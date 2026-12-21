@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createGreedyRunner } from "../../src/pipeline/greedy-runner.js";
-import { withoutElapsed } from "../../src/pipeline/index.js";
+import { runSynb0, withoutElapsed } from "../../src/pipeline/index.js";
 import { a01N4Arguments } from "../../src/pipeline/settings.js";
 
 /** The opposite BIDS phase-encoding direction: the reverse-PE b0, the pair's second frame. */
@@ -58,6 +58,8 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
   pepolarGlue.initSync({ module: await readFile(pkg("pepolar/wasm/single/pepolar_wasm_bg.wasm")) });
   shorelineGlue.initSync({ module: await readFile(pkg("shoreline/wasm/single/shoreline_wasm_bg.wasm")) });
   const noddiApi = await loadNoddi(await readFile(pkg("noddi/src/noddi.wasm")));
+  /** Settles when the Synb0-DisCo run the pipeline started alongside SynthSeg ends (fieldFromSynb0). */
+  let synb0Running = Promise.resolve();
   const greedy = await loadGreedySingleThread();
 
   const spawn = () => {
@@ -107,6 +109,7 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       }
     },
     async synthseg(image) {
+      await synb0Running; // not on the CPU threads Synb0-DisCo is using
       const dir = await mkdtemp(join(tmpdir(), "nm-synthseg-"));
       try {
         const input = join(dir, "t1.nii");
@@ -168,6 +171,30 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
       });
       const field = await readVolume(result.files[sdcNames("dwi.nii").field]);
       return field.data;
+    },
+    // Synb0-DisCo (neurodesk/webapps#1236) on one b0 and the T1 already N4-corrected and denoised: the sdc
+    // package's own Node runtime (MindGrab, greedy in worker threads, onnxruntime-node on `threads`,
+    // single-threaded B-spline PE-polar) with its N4 skipped, as the app does. The model files come from
+    // SYNB0_DIR (else the sdc package's cache), downloaded there when missing. The pipeline starts it
+    // alongside SynthSeg, which in Node runs on the same CPU threads: synthseg waits for it (synb0Running),
+    // so the two never share the thread budget and each tool's result stays that of `threads` threads.
+    async fieldFromSynb0({ b0, t1, phaseEncodingDirection, totalReadoutTime, signal }) {
+      const work = (async () => {
+        const sdcDir = process.env.SDC_DIR ? dirUrl(process.env.SDC_DIR) : pkg("sdc/").href;
+        const { correctSynb0 } = await import(new URL("src/synb0/pipeline.js", sdcDir).href);
+        const synb0 = await import(new URL("src/synb0/node.js", sdcDir).href);
+        const assets = await synb0.readAssets({ directory: process.env.SYNB0_DIR || synb0.defaultAssetDirectory() });
+        const runtime = await synb0.nodeRuntime({ threads: Math.min(threads, 8) });
+        let last = "";
+        const onProgress = (line) => {
+          // one line per stage and fold, not per B-spline PE-polar level
+          const stage = line.replace(/, level .*/, "");
+          if (stage !== last) onLog((last = stage));
+        };
+        return runSynb0(correctSynb0, { b0, t1, phaseEncodingDirection, totalReadoutTime, assets, runtime, signal, onProgress });
+      })();
+      synb0Running = work.catch(() => {});
+      return work;
     },
     async shoreline({ files, args }) {
       return runShoreline({ api: shorelineGlue, files, args, onLog: (line) => onLog(withoutElapsed(line)) });

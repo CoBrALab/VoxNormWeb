@@ -21,6 +21,13 @@ test("a BIDS session sorts into T1, series, gradients, sidecar and reverse image
   assert.equal(defaultCorrection(sorted), "reverse");
 });
 
+test("without a reverse image: Synb0-DisCo", () => {
+  const files = ["a_T1w.nii.gz", "a_dwi.nii.gz", "a_dwi.bval", "a_dwi.bvec"].map(file);
+  const sorted = sortRawFiles(files, new Map([[files[2], 65]]));
+  assert.equal(defaultCorrection(sorted), "synb0");
+  assert.deepEqual(missingForRun(sorted, { direction: "j", correction: "synb0" }), []);
+});
+
 test("the series is the one with more volumes, whatever the order", () => {
   const files = ["b_dwi.nii", "b_dwi.bval", "b_dwi.bvec", "a_dwi.nii", "a_dwi.bval", "a_dwi.bvec", "anat.nii.gz"].map(file);
   const sorted = sortRawFiles(files, new Map([[files[1], 6], [files[4], 65]]));
@@ -29,11 +36,11 @@ test("the series is the one with more volumes, whatever the order", () => {
   assert.equal(sorted.t1?.name, "anat.nii.gz", "the one other image is the T1");
 });
 
-test("without a reverse image the correction is SyN-SDC, and two unnamed images give no T1", () => {
+test("without a reverse image the correction is Synb0-DisCo, and two unnamed images give no T1", () => {
   const files = ["dwi.nii.gz", "dwi.bval", "dwi.bvec", "x.nii", "y.nii"].map(file);
   const sorted = sortRawFiles(files, new Map([[files[1], 30]]));
   assert.equal(sorted.t1, null);
-  assert.equal(defaultCorrection(sorted), "syn");
+  assert.equal(defaultCorrection(sorted), "synb0");
 });
 
 test("the sidecar gives the direction and the readout time, each only when valid", () => {

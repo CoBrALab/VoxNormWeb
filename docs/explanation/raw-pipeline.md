@@ -14,9 +14,9 @@ flowchart TD
   n4 --> den[Denoising<br/>DenoiseImage, Rician]
   den --> seg[Tissue probabilities<br/>SynthSeg]
   den --> norm[t1_norm<br/>scale 0 to 100]
-  DWI[DWI series] --> field[Susceptibility field<br/>B-spline PE-polar or SyN-SDC]
+  DWI[DWI series] --> field[Susceptibility field<br/>B-spline PE-polar, Synb0-DisCo or SyN-SDC]
   REV[Reverse PE image] -.-> field
-  den -.->|SyN-SDC| field
+  den -.->|Synb0-DisCo or SyN-SDC| field
   field --> eddy[Eddy currents and motion<br/>shoreline]
   DWI --> eddy
   eddy --> fits[DTI and NODDI fits<br/>niimath dtifit, AMICO]
@@ -54,7 +54,11 @@ Echo-planar diffusion images are stretched or compressed along the phase-encodin
 
 B-spline PE-polar estimates the head's rigid motion between the two images together with the field. The field can still differ from topup's by a constant offset. A constant offset moves the whole image along the phase-encoding axis, which no method can tell apart from head motion between the two b0s. The FA-to-T1 registration absorbs it.
 
-**Without one: SyN-SDC with the T1.** The field is estimated by registering the mean b0 to the T1 along the phase-encoding axis only, with greedy and no distortion prior ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). It takes the T1 already bias-corrected and denoised. VoxNorm uses Synb0-DisCo (a network that synthesizes an undistorted b0 from the T1) and then topup. The two fields agree poorly (r 0.04–0.59), and this is the largest difference between the app and VoxNorm. Bringing Synb0-DisCo or another method to the browser is open ([#34](https://github.com/CoBrALab/VoxNormWeb/issues/34), [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)).
+**Without one: Synb0-DisCo with the T1, as VoxNorm.** VoxNorm runs Synb0-DisCo: a network makes an undistorted b0 from the T1 and the distorted b0, and topup estimates the field between the real b0 and the synthetic one. The app runs the same network, Synb0-DisCo v3.1's five folds in ONNX, through `@neurodesk/sdc`'s port ([neurodesk/webapps#1236](https://github.com/neurodesk/webapps/pull/1236), [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)). It gives the port the series' first b0, as VoxNorm gives the container, and the T1 as the app has already preprocessed it (N4 and Rician denoising), where VoxNorm gives the T1 as acquired. The port then skips its own N4. Its z-maps match those from the T1 as acquired, and the step takes 73 s instead of 126 s in Node (see [Results](../results.md#which-t1-synb0-disco-gets-2026-12-21)). Neurodesk tools replace the container's: MindGrab for the brain mask (its own mask: SynthStrip's no-CSF mask is tighter than the template brain the T1 is registered to, and lowers the z-maps' agreement), greedy for `epi_reg` and the MNI registration, and B-spline PE-polar for topup, with the synthetic b0 as a target that the field does not distort (readout 0, [neurodesk/webapps#1235](https://github.com/neurodesk/webapps/pull/1235)) and the steps of Synb0-DisCo's `synb0.cnf`. shoreline then gets the field as on the reverse-image route. The field runs alongside SynthSeg, which uses the GPU in the browser, so it adds little to the run time.
+
+The model files (five network folds and three MNI images, about 400 MB) come from neurodesk's Hugging Face dataset at a pinned commit. The app downloads them on the first run without a reverse image, checks each file's size and SHA-256, and keeps them in the browser's cache.
+
+**The alternative: SyN-SDC with the T1.** The field is estimated by registering the mean b0 to the T1 along the phase-encoding axis only, with greedy and no distortion prior ([#36](https://github.com/CoBrALab/VoxNormWeb/pull/36), [#37](https://github.com/CoBrALab/VoxNormWeb/pull/37)). It takes the T1 already bias-corrected and denoised. Its field agrees poorly with topup's and with Synb0-DisCo's (see [Results](../results.md)).
 
 **The readout time** scales the field in Hz into a displacement, and eddy scales it back, so its value does not change the maps. The app takes the sidecar's `TotalReadoutTime`, or 0.05 s, and does not ask for it ([#27](https://github.com/CoBrALab/VoxNormWeb/issues/27)).
 
@@ -101,7 +105,7 @@ The z-maps are resampled with a 4th-order B-spline, and the scored region with n
 
 ## Threads
 
-The steps run one after another, so each tool gets the whole thread budget within its own limit ([`threads.js`](../../apps/voxnormweb/src/raw/threads.js)). The WebAssembly tools use shared memory, which needs a cross-origin isolated page. The pinned ITK-Wasm toolchain has no threads, so DenoiseImage is parallel by slabs instead. The limits are in [Inputs and outputs](../reference/inputs-outputs.md#threads).
+The steps run one after another, so each tool gets the whole thread budget within its own limit. The one exception is Synb0-DisCo, which starts after the T1 denoising and runs alongside SynthSeg: in the browser SynthSeg is on the GPU, so the two do not share CPU threads. In the Node validation tools SynthSeg is on the CPU, so it waits for Synb0-DisCo ([`threads.js`](../../apps/voxnormweb/src/raw/threads.js)). The WebAssembly tools use shared memory, which needs a cross-origin isolated page. The pinned ITK-Wasm toolchain has no threads, so DenoiseImage is parallel by slabs instead. The limits are in [Inputs and outputs](../reference/inputs-outputs.md#threads).
 
 ## Related
 

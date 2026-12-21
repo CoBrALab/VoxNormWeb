@@ -82,9 +82,9 @@ export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null):
   return { direction, totalReadoutTime };
 }
 
-/** The correction to use: a reverse-PE image gives B-spline PE-polar, otherwise SyN-SDC with the T1. */
+/** The correction to use: a reverse-PE image gives B-spline PE-polar; otherwise Synb0-DisCo with the T1, as VoxNorm. */
 export function defaultCorrection(files: RawFiles): Correction {
-  return files.reverse ? "reverse" : "syn";
+  return files.reverse ? "reverse" : "synb0";
 }
 
 /** What is still missing before a raw run can start, as short phrases; empty when ready. */

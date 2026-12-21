@@ -280,12 +280,21 @@ importers:
       '@neurodesk/node-drivers':
         specifier: workspace:*
         version: link:../node-drivers
+      '@neurodesk/pepolar':
+        specifier: workspace:*
+        version: link:../pepolar
       '@neurodesk/runtime-support':
         specifier: workspace:*
         version: link:../runtime-support
       '@neurodesk/webapp-components':
         specifier: workspace:*
         version: link:../components
+      onnxruntime-node:
+        specifier: 1.29.0
+        version: 1.29.0
+      onnxruntime-web:
+        specifier: 1.29.0
+        version: 1.29.0
     devDependencies:
       '@neurodesk/noddi':
         specifier: workspace:*

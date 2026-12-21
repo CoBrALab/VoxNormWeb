@@ -4,7 +4,9 @@
 //
 // Known departures from VoxNorm, kept here so the validation report can cite them:
 //   - susceptibility field from B-spline PE-polar (reverse-PE b0; a clean-room estimator of topup's
-//     model, Andersson et al. 2003) or SyN-SDC (T1), not topup or SynB0-DISCO;
+//     model, Andersson et al. 2003), not topup; without a reverse-PE b0, from Synb0-DisCo's network
+//     with neurodesk tools around it and B-spline PE-polar in place of topup (neurodesk/webapps#1236),
+//     given the N4-corrected, denoised T1 rather than the T1 as acquired (ADR-0004), or from SyN-SDC (T1);
 //   - in the browser, SynthSeg on a brain-sized crop (cropForSynthseg; CSF r 0.993–0.999 with mri_synthseg);
 //     tools may also run SynthSeg at a coarser voxel size (synthsegVoxelSizeMm, for testing on devices
 //     with small GPU buffers), which does not reproduce a01's tissue maps;
@@ -19,6 +21,7 @@ import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, v
 
 export { readVolume, withData, writeNifti } from "./volume.js";
 export { nativeOutputs } from "./native.js";
+export { fieldFromSynb0 as runSynb0, synb0ProgressLine } from "./synb0.js";
 
 /**
  * The steps in order, with weights for one overall progress fraction: about a tenth of each
@@ -45,8 +48,14 @@ export const STEPS = Object.freeze([
 export const withoutElapsed = (line) => String(line).replace(/^(\[\s*\d+(\.\d+)?\s*s\]\s*)+/, "");
 
 const MARKER_MAPS = Object.freeze(["FA", "MD", "ICVF", "OD"]);
-/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
-export const CORRECTIONS = Object.freeze(["reverse", "syn", "none"]);
+/**
+ * The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 through a
+ * synthetic undistorted b0 (Synb0-DisCo, as VoxNorm's d02 without a reverse scan), from the T1 by
+ * registration (SyN-SDC), or none.
+ */
+export const CORRECTIONS = Object.freeze(["reverse", "synb0", "syn", "none"]);
+/** The corrections whose field is topup's model (B-spline PE-polar), as VoxNorm's d02 on both of its routes. */
+const PEPOLAR_FIELDS = new Set(["reverse", "synb0"]);
 /**
  * The total readout time (s) when the sidecar gives none. Field estimation divides by the readout
  * time and eddy's acqp multiplies by it again, so any one value used for both gives the same
@@ -104,14 +113,26 @@ export async function nmDenoise(volume, mask, denoise) {
  * @param inputs.totalReadoutTime optional, the sidecar's TotalReadoutTime (s); READOUT_TIME without one
  * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image with the series' dimensions, for "reverse" (its first b0 is used)
  * @param inputs.reverseBval optional bval text for the reverse image (without it, its frame 0 is taken as the b0)
- * @param inputs.correction required: "reverse" | "syn" | "none" (CORRECTIONS)
+ * @param inputs.correction required: "reverse" | "synb0" | "syn" | "none" (CORRECTIONS)
  * @param templates { t1 (1 mm), fa (1 mm), t1_2mm, mask } NIfTI bytes of the UKB templates
  * @param tools the injected tools (see validation/raw-pipeline/node-tools.mjs for one set)
  * @returns { maps: {FA, MD, ICVF, ISOVF, OD, probCSF, probWM, mask} volumes in UKB 2 mm space,
  *   native: { t1, t1Mask, affine, warpInverse }, what nativeOutputs (native.js) takes the z-maps
  *   back to the T1 with, intermediate: named volumes and texts for QC and validation, plan, timings }
  */
-export async function runRawPipeline({ inputs, templates, tools, onStep = () => {}, onLog = () => {}, signal }) {
+export async function runRawPipeline(options) {
+  // Synb0-DisCo runs in the background alongside SynthSeg: when a step fails or the run is
+  // cancelled before dwi-field awaits it, this stops it too.
+  const background = new AbortController();
+  try {
+    return await rawPipeline({ ...options, background });
+  } catch (error) {
+    background.abort(error);
+    throw error;
+  }
+}
+
+async function rawPipeline({ inputs, templates, tools, onStep = () => {}, onLog = () => {}, signal, background }) {
   const timings = {};
   const intermediate = {};
   const step = async (id, work) => {
@@ -157,6 +178,29 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   intermediate.t1_n4 = t1N4;
   const t1Denoised = await step("t1-denoise", async () => readVolume(await tools.denoise(f32(t1N4), { noiseModel: "Rician" })));
   intermediate.t1_n4_denoise = t1Denoised;
+  // Synb0-DisCo on the T1 as preprocessed above (N4 and Rician DenoiseImage) and the series' first b0
+  // (d01's b0_main, after padding): its tools make their own brain mask (MindGrab, wider than SynthStrip's
+  // no-CSF mask, as the template brain it registers to) and skip their N4. Against VoxNorm's topup route
+  // this matches the T1 as given (#45: z r +0.001, 8-9 of 12 sessions higher) in 73 s, not 126 s. It starts
+  // now and runs alongside SynthSeg (on the GPU in the browser); the dwi-field step waits for it, and its
+  // failure surfaces there, named as Synb0-DisCo's; a failure or cancel before then stops it
+  // (runRawPipeline). Its topup step is B-spline PE-polar with the synthetic b0 as an undistorted
+  // target (readout 0).
+  let synb0 = null;
+  if (inputs.correction === "synb0") {
+    const started = performance.now();
+    const synb0Signal = signal ? AbortSignal.any([signal, background.signal]) : background.signal;
+    synb0 = tools
+      .fieldFromSynb0({ b0: f32(b0), t1: f32(t1Denoised), phaseEncodingDirection: pe, totalReadoutTime: readout, signal: synb0Signal })
+      .then(
+        (out) => ({ ...out, seconds: (performance.now() - started) / 1000 }),
+        (error) => {
+          if (synb0Signal.aborted) throw error;
+          throw new Error(`Synb0-DisCo: ${error?.message ?? error}`, { cause: error });
+        },
+      );
+    synb0.catch(() => {}); // handled when dwi-field awaits it
+  }
   const t1Norm = normalizeT1(t1Denoised, t1Mask);
   intermediate.t1_norm = t1Norm;
   const tissues = await step("t1-segment", async () => {
@@ -185,6 +229,13 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       pair.set(reverseB0.data, voxelCount(dwi));
       return withData(dwi, await tools.fieldFromReverse({ pair: f32(withData(dwi, pair, 2)), phaseEncodingDirection: pe, totalReadoutTime: readout }));
     }
+    if (inputs.correction === "synb0") {
+      const out = await synb0;
+      intermediate.synb0_b0 = withData(b0, out.synthetic);
+      onLog(`Synb0-DisCo: T1 to template brain Dice ${out.registrationDice.toFixed(3)}; ${Math.round(out.seconds)} s, alongside SynthSeg`);
+      if (out.warning) onLog(out.warning);
+      return withData(dwi, out.field);
+    }
     if (inputs.correction === "syn") {
       // The T1 as preprocessed above (N4 and Rician DenoiseImage): SyN-SDC's tools take it as their
       // anatomical reference without denoising it again.
@@ -211,11 +262,12 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
     };
     const args = ["--imain=dwi.nii", "--mask=mask.nii", "--acqp=acqp", "--index=index", "--bvecs=bvecs", "--bvals=bvals", "--out=out",
       "--niter=5", "--fwhm=2", "--flm=quadratic", "--slm=linear", "--ff=5", "--resamp=jac", `--model=${bvals.length - plan.shells[0].count >= 72 ? "shore" : "gp"}`, "--repol", "--ol_type=sw"];
-    if (inputs.correction === "reverse") {
-      // `--peas_pe`: on the reverse-PE route, when interspersed b0s anchor 6-DOF head motion
-      // across the shells, restricting PEAS to translation along the PE axis avoids cross-contrast
-      // MI Z-drift; shoreline falls back to 6-DOF PEAS when b0s are not interspersed or PE polarity
-      // varies. SyN-SDC and no-field routes keep 6-DOF PEAS.
+    if (PEPOLAR_FIELDS.has(inputs.correction)) {
+      // `--peas_pe`: with a topup-model field (reverse-PE b0 or Synb0-DisCo, which VoxNorm follows
+      // with the same eddy), when interspersed b0s anchor 6-DOF head motion across the shells,
+      // restricting PEAS to translation along the PE axis avoids cross-contrast MI Z-drift;
+      // shoreline falls back to 6-DOF PEAS when b0s are not interspersed or PE polarity varies.
+      // SyN-SDC and no-field routes keep 6-DOF PEAS.
       args.push("--peas_pe");
     }
     if (field) {

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, runSynb0, STEPS, synb0ProgressLine, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -226,6 +226,7 @@ function mockRun(overrides = {}) {
       return new Float32Array(6 * 6 * 4);
     }),
     fieldFromT1: count("fieldFromT1", async () => new Float32Array(6 * 6 * 4)),
+    fieldFromSynb0: count("fieldFromSynb0", async () => ({ field: new Float32Array(6 * 6 * 4).fill(3), synthetic: new Float32Array(6 * 6 * 4).fill(80), registrationDice: 0.9, warning: null })),
     shoreline: count("shoreline", async ({ files }) => ({ "out.nii": files["dwi.nii"] })),
     fitDti: count("fitDti", async ({ mask }) => ({ FA: new Float32Array(mask.length).fill(0.5), MD: new Float32Array(mask.length).fill(0.001) })),
     fitNoddi: count("fitNoddi", async () => {
@@ -251,7 +252,7 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
     return { calls, done: runRawPipeline({ inputs, templates, tools }) };
   };
   for (const [overrides, message] of [
-    [{ correction: undefined }, /"undefined" is not one of reverse, syn, none/],
+    [{ correction: undefined }, /"undefined" is not one of reverse, synb0, syn, none/],
     [{ correction: "pyhysco" }, /"pyhysco" is not one of/],
     [{ phaseEncodingDirection: "y" }, /not one of i, i-, j, j-, k, k-/],
     [{ correction: "reverse" }, /needs the reverse-PE image/],
@@ -415,6 +416,141 @@ test("SyN-SDC gets the T1 after N4 and the Rician denoise, not the N4 T1 alone",
   assert.ok(t1.data.every((v) => v === 7), "fieldFromT1's T1 is the denoised one");
 });
 
+test("Synb0-DisCo gets the series' first b0 and the N4-corrected, denoised T1; its field goes to shoreline with PE-axis PEAS", async () => {
+  const { inputs, templates, tools, calls } = mockRun({ correction: "synb0", totalReadoutTime: 0.06 });
+  const { denoise, n4, shoreline, fieldFromSynb0 } = tools;
+  // N4 and the Rician denoise mark their outputs: the Synb0-DisCo T1 is the denoised one (its tools
+  // skip their own N4 and make their own MindGrab mask).
+  tools.n4 = async (image, mask) => {
+    const volume = await readVolume(await n4(image, mask));
+    return writeNifti({ ...volume, data: new Float32Array(volume.data.length).fill(5) });
+  };
+  tools.denoise = async (image, options) => {
+    if (options?.noiseModel !== "Rician") return denoise(image, options);
+    const volume = await readVolume(image);
+    return writeNifti({ ...volume, data: new Float32Array(volume.data.length).fill(7) });
+  };
+  let seen = null;
+  tools.fieldFromSynb0 = async (options) => {
+    seen = { ...options, b0: await readVolume(options.b0), t1: await readVolume(options.t1) };
+    return fieldFromSynb0(options);
+  };
+  let args = null;
+  let field = null;
+  tools.shoreline = async (options) => {
+    args = options.args;
+    field = options.files["field.nii"] && (await readVolume(options.files["field.nii"]));
+    return shoreline(options);
+  };
+  const logs = [];
+  const result = await runRawPipeline({ inputs, templates, tools, onLog: (line) => logs.push(line) });
+  assert.equal(calls.fieldFromSynb0, 1);
+  assert.equal(calls.fieldFromT1, undefined);
+  assert.deepEqual([seen.b0.dims, seen.b0.frames], [[6, 6, 4], 1]);
+  assert.ok(seen.b0.data.every((v) => v === 100), "the series' first b0");
+  assert.ok(seen.t1.data.every((v) => v === 7), "the T1 after N4 and denoising");
+  assert.equal(seen.t1Mask, undefined, "no SynthStrip mask: Synb0-DisCo makes its own");
+  assert.deepEqual([seen.phaseEncodingDirection, seen.totalReadoutTime], ["j", 0.06]);
+  assert.ok(field.data.every((v) => v === 3), "Synb0-DisCo's field is shoreline's");
+  assert.ok(args.includes("--field=field.nii") && args.includes("--peas_pe"));
+  assert.ok(result.intermediate.synb0_b0.data.every((v) => v === 80));
+  assert.ok(logs.some((line) => /Synb0-DisCo: T1 to template brain Dice 0\.900/.test(line)));
+});
+
+test("Synb0-DisCo runs alongside SynthSeg: it starts after the denoising and dwi-field waits for it", async () => {
+  const { inputs, templates, tools } = mockRun({ correction: "synb0" });
+  const { denoise, synthseg, fieldFromSynb0 } = tools;
+  const events = [];
+  let finish;
+  const gate = new Promise((resolve) => (finish = resolve));
+  tools.fieldFromSynb0 = async (options) => {
+    events.push("synb0 start");
+    await gate; // still running while the T1 steps go on
+    events.push("synb0 end");
+    return fieldFromSynb0(options);
+  };
+  tools.denoise = async (image, options) => {
+    if (options?.noiseModel === "Rician") events.push("t1 denoise");
+    return denoise(image, options);
+  };
+  tools.synthseg = async (image) => {
+    events.push("synthseg");
+    finish();
+    return synthseg(image);
+  };
+  const steps = [];
+  const logs = [];
+  await runRawPipeline({ inputs, templates, tools, onStep: (id, state) => state === "start" && steps.push(id), onLog: (line) => logs.push(line) });
+  assert.deepEqual(events.slice(0, 4), ["t1 denoise", "synb0 start", "synthseg", "synb0 end"]);
+  assert.deepEqual(steps.slice(0, 5), ["t1-mask", "t1-n4", "t1-denoise", "t1-segment", "dwi-field"]);
+  assert.ok(logs.some((line) => /Synb0-DisCo: T1 to template brain Dice 0\.900; \d+ s, alongside SynthSeg/.test(line)));
+});
+
+test("a Synb0-DisCo failure surfaces at dwi-field, after SynthSeg, and is never left unhandled", async () => {
+  const { inputs, templates, tools } = mockRun({ correction: "synb0" });
+  tools.fieldFromSynb0 = async () => {
+    throw new Error("no model files");
+  };
+  const steps = [];
+  await assert.rejects(runRawPipeline({ inputs, templates, tools, onStep: (id, state) => state === "start" && steps.push(id) }), /^Error: Synb0-DisCo: no model files$/);
+  assert.equal(steps.at(-1), "dwi-field");
+  assert.ok(steps.includes("t1-segment"));
+});
+
+test("a SynthSeg failure or a cancel while Synb0-DisCo runs stops Synb0-DisCo too", async () => {
+  for (const cancel of [false, true]) {
+    const { inputs, templates, tools } = mockRun({ correction: "synb0" });
+    const controller = new AbortController();
+    let synb0Signal = null;
+    const stopped = new Promise((resolve) => {
+      tools.fieldFromSynb0 = ({ signal }) => {
+        synb0Signal = signal;
+        signal.addEventListener("abort", resolve, { once: true });
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      };
+    });
+    tools.synthseg = async () => {
+      if (!cancel) throw new Error("SynthSeg failed");
+      controller.abort(new DOMException("Cancelled.", "AbortError"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      throw controller.signal.reason;
+    };
+    await assert.rejects(runRawPipeline({ inputs, templates, tools, signal: controller.signal }), cancel ? /Cancelled/ : /SynthSeg failed/);
+    await stopped;
+    assert.ok(synb0Signal.aborted);
+  }
+});
+
+test("synb0ProgressLine: folds by count, B-spline PE-polar's levels, other stages by name", () => {
+  assert.equal(synb0ProgressLine({ stage: "network", done: 0, total: 5 }), "Synb0-DisCo: network, fold 1 of 5");
+  assert.equal(synb0ProgressLine({ stage: "network", done: 4, total: 5 }), "Synb0-DisCo: network, fold 5 of 5");
+  assert.equal(synb0ProgressLine({ stage: "field", done: 0, total: 1 }), "Synb0-DisCo: field");
+  assert.equal(synb0ProgressLine({ stage: "field", line: "level 2/4 iterations 30" }), "Synb0-DisCo: field, level 2 of 4");
+  assert.equal(synb0ProgressLine({ stage: "field", line: "converged" }), null);
+  assert.equal(synb0ProgressLine({ stage: "mask" }), "Synb0-DisCo: mask");
+});
+
+test("runSynb0 skips correctSynb0's N4 and passes the signal and the b0 as a one-volume series", async () => {
+  const b0 = writeNifti(grid([6, 6, 4], RAS, 50));
+  const signal = new AbortController().signal;
+  const lines = [];
+  let seen = null;
+  const correctSynb0 = async (options) => {
+    seen = options;
+    options.onProgress({ stage: "network", done: 1, total: 5 });
+    options.onProgress({ stage: "field", line: "converged" });
+    assert.equal(await options.runtime.n4T1(b0), b0);
+    return { files: { f: b0, s: b0 }, names: { field: "f", synthetic: "s" }, qc: { registrationDice: 0.9, warning: null } };
+  };
+  const out = await runSynb0(correctSynb0, { b0, t1: b0, phaseEncodingDirection: "j-", totalReadoutTime: 0.05, assets: {}, runtime: { gzip: () => {} }, signal, onProgress: (line) => lines.push(line) });
+  assert.equal(seen.signal, signal);
+  assert.equal(seen.bval, "0\n");
+  assert.equal(typeof seen.runtime.gzip, "function");
+  assert.deepEqual(lines, ["Synb0-DisCo: network, fold 2 of 5"]);
+  assert.ok(out.field.every((v) => v === 50));
+  assert.equal(out.registrationDice, 0.9);
+});
+
 test("runRawPipeline uses one readout time for the field and for eddy's acqp: 0.05 s without the sidecar's", async () => {
   for (const [given, used] of [[undefined, 0.05], [0, 0.05], [Number.NaN, 0.05], [0.0632499, 0.0632499]]) {
     const { inputs, templates, tools } = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n", totalReadoutTime: given });
@@ -466,10 +602,11 @@ test("the reverse-PE image's dimensions are compared before padding", () => {
   assert.deepEqual([b0.data[0], b0.data[36]], [0, 50]);
 });
 
-test("runRawPipeline passes --peas_pe to shoreline only on the reverse-PE route", async () => {
+test("runRawPipeline passes --peas_pe to shoreline only with a B-spline PE-polar field (reverse-PE b0 or Synb0-DisCo)", async () => {
   const reverse = { correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" };
   for (const [overrides, expectFlag] of [
     [reverse, true],
+    [{ correction: "synb0" }, true],
     [{ correction: "syn" }, false],
     [{ correction: "none" }, false],
   ]) {

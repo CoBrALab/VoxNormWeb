@@ -4,10 +4,12 @@ import glob
 import json
 import os
 import sys
+from collections import Counter
 
 import numpy as np
 
 MARKERS = ["FA", "MD", "ICVF", "ISOVF", "OD"]
+CORRECTION_NAMES = {"reverse": "B-spline PE-polar", "synb0": "Synb0-DisCo", "syn": "SyN-SDC", "none": "none"}
 
 
 def main(runs, inputs):
@@ -27,13 +29,15 @@ def main(runs, inputs):
         with open(os.path.join(os.path.dirname(path), "run.json")) as f:
             run = json.load(f)
         rows = {r["name"]: r for r in compare["rows"]}
-        sessions.append({"name": name, "route": route.get(name, "?"), "rows": rows, "timings": run["timings"], "total": run["totalSeconds"]})
+        sessions.append({"name": name, "route": route.get(name, "?"), "correction": run.get("correction", "?"), "rows": rows, "timings": run["timings"], "total": run["totalSeconds"]})
     print(f"{len(sessions)} sessions scored\n")
     for group in ["topup", "synb0", "all"]:
         chosen = [s for s in sessions if group == "all" or s["route"] == group]
         if not chosen:
             continue
-        print(f"== {group} ({len(chosen)} sessions; {'B-spline PE-polar' if group == 'topup' else 'SyN-SDC' if group == 'synb0' else 'both'})")
+        # The group is VoxNorm's route; ours is the run's correction (a reverse-PE session can be run without its reverse image).
+        ours = ", ".join(f"{CORRECTION_NAMES.get(c, c)} ×{n}" for c, n in sorted(Counter(s["correction"] for s in chosen).items()))
+        print(f"== VoxNorm {group} ({len(chosen)} sessions; ours: {ours})")
         for m in MARKERS:
             z = [s["rows"][f"z_{m}"] for s in chosen if s["rows"].get(f"z_{m}", {}).get("r") is not None]
             zr = [row["r"] for row in z]

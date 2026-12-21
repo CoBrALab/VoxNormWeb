@@ -13,6 +13,7 @@ import templateFa from "../../assets/UKB_template_FA.nii.gz?url";
 import templateT1_2mm from "../../assets/UKB_template_T1_2mm.nii.gz?url";
 import templateMask from "../../assets/UKB_template_mask.nii.gz?url";
 import { STEPS, type RawInputs, type StepId } from "@neurodesk/voxnormweb/pipeline";
+import { synb0ModelUrl } from "./synb0-assets.ts";
 
 export type { RawInputs };
 
@@ -41,7 +42,10 @@ export async function loadTemplates(signal?: AbortSignal): Promise<Templates> {
   return Object.fromEntries(entries) as Templates;
 }
 
-/** Where the app serves its staged runtime files (public/). */
+/** The folder of Synb0-DisCo's model files (synb0-assets.ts). */
+const synb0Models = (): string => synb0ModelUrl(location.search, location.href);
+
+/** Where the app serves its staged runtime files (public/), and the Synb0-DisCo files' folder. */
 function urls() {
   const base = new URL(import.meta.env.BASE_URL, location.href).href;
   const absolute = (url: string) => new URL(url, location.href).href;
@@ -60,6 +64,7 @@ function urls() {
     denoiseWorker: absolute(denoiseWorker),
     n4Worker: absolute(n4Worker),
     fieldFit: absolute(fieldFit),
+    synb0Models: synb0Models(),
   };
 }
 

@@ -10,8 +10,18 @@ export type StepId = "t1-mask" | "t1-n4" | "t1-denoise" | "t1-segment" | "dwi-fi
 export const STEPS: ReadonlyArray<{ id: StepId; label: string; weight: number }>;
 /** A shoreline log line without the elapsed times it starts with ("[    2.7 s] done" → "done"). */
 export function withoutElapsed(line: string): string;
-export type Correction = "reverse" | "syn" | "none";
-/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 (SyN-SDC), or none. */
+/** The status line for one of @neurodesk/sdc's correctSynb0 progress events, or null for none. */
+export function synb0ProgressLine(event: { stage: string; done?: number; total?: number; line?: string }): string | null;
+/**
+ * @neurodesk/sdc's correctSynb0 (passed in) on one b0 and the bias-corrected T1, its N4 skipped: the
+ * field and synthetic b0 as Tools.fieldFromSynb0 returns them. `runtime` is correctSynb0's, without n4T1.
+ */
+export function runSynb0(
+  correctSynb0: (options: any) => Promise<any>,
+  options: { b0: Uint8Array; t1: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number; assets: Record<string, Uint8Array>; runtime: Record<string, unknown>; signal?: AbortSignal; onProgress?: (line: string) => void },
+): Promise<{ field: Float32Array; synthetic: Float32Array; registrationDice: number; warning: string | null }>;
+export type Correction = "reverse" | "synb0" | "syn" | "none";
+/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 through a synthetic b0 (Synb0-DisCo), from the T1 by registration (SyN-SDC), or none. */
 export const CORRECTIONS: readonly Correction[];
 /** The total readout time (s) when the sidecar gives none: field estimation and eddy both use it, so it does not change the maps. */
 export const READOUT_TIME: number;
@@ -66,6 +76,13 @@ export interface RawTools {
    * then the reverse image's b0; `phaseEncodingDirection` is the series' (the reverse image has the opposite).
    */
   fieldFromReverse(options: { pair: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
+  /**
+   * Synb0-DisCo (neurodesk/webapps#1236): a synthetic undistorted b0 from `t1` (the T1 already N4-corrected
+   * and denoised: the tool makes its own MindGrab mask and skips its N4) and `b0` (a 3D NIfTI on the series' grid), then B-spline PE-polar between the two.
+   * Returns the field in Hz and the synthetic b0 on the series' grid, the Dice of the T1 brain with the
+   * template's brain after the MNI registration, and a warning when that Dice is low (else null).
+   */
+  fieldFromSynb0(options: { b0: Uint8Array; t1: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number; signal?: AbortSignal }): Promise<{ field: Float32Array; synthetic: Float32Array; registrationDice: number; warning: string | null }>;
   /** SyN-SDC; `t1` is the T1 already N4-corrected and denoised, which it masks and clips without denoising it again. */
   fieldFromT1(options: { dwi: Uint8Array; bval: string; bvec: string; t1: Uint8Array; t1Mask: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   shoreline(options: { files: Record<string, Uint8Array | string>; args: string[] }): Promise<any>;
