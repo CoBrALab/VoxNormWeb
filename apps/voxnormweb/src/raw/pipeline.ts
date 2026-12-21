@@ -80,6 +80,41 @@ function testSettings() {
   return { ...(size >= 1 && size <= 3 ? { synthsegVoxelSizeMm: size } : {}), keepIntermediate: params.has("keepIntermediate") };
 }
 
+/** The folder of a preprocessed session (?preprocessed=<url>, testing only), or null. */
+export function preprocessedFolder(search: string, base: string): string | null {
+  const value = new URLSearchParams(search).get("preprocessed");
+  return value ? new URL(value.endsWith("/") ? value : `${value}/`, base).href : null;
+}
+
+/** The maps a preprocessed folder may hold, as maps_UKB_<name>.nii, as in ?keepIntermediate's zip. */
+const PREPROCESSED_MAPS = ["FA", "MD", "ICVF", "ISOVF", "OD", "probCSF", "probWM"];
+
+/**
+ * Testing only (?preprocessed=<url>): what a raw run's preprocessing would give, read from a folder
+ * in place of running the pipeline, so the scoring, the native view and the display can be tested
+ * in seconds on generated data. The folder holds maps_UKB_<name>.nii (a map missing is not
+ * scored), native_t1.nii, native_t1_mask.nii, native_affine.mat and native_warp_inverse.nii (what
+ * runNativeWorker takes), and ukb_2mm.nii, the maps' grid, in place of the UKB template.
+ */
+export async function loadPreprocessed(folder: string, signal: AbortSignal): Promise<{ result: RawResult; ukb: Uint8Array }> {
+  const read = async (name: string, optional = false): Promise<Uint8Array | null> => {
+    const response = await fetch(new URL(name, folder), { signal });
+    if (optional && response.status === 404) return null;
+    if (!response.ok) throw new Error(`${folder}${name}: HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  const maps: Record<string, Uint8Array> = {};
+  for (const name of PREPROCESSED_MAPS) {
+    const bytes = await read(`maps_UKB_${name}.nii`, true);
+    if (bytes) maps[name] = bytes;
+  }
+  const [t1, t1Mask, affine, warpInverse, ukb] = await Promise.all(["native_t1.nii", "native_t1_mask.nii", "native_affine.mat", "native_warp_inverse.nii", "ukb_2mm.nii"].map((name) => read(name)));
+  return {
+    result: { maps, native: { t1: t1!, t1Mask: t1Mask!, affine: new TextDecoder().decode(affine!), warpInverse: warpInverse! }, timings: {} },
+    ukb: ukb!,
+  };
+}
+
 /**
  * Runs the raw pipeline in its worker on at most `threads` CPU threads (see threads.js). onStep
  * gets each step as it starts and ends (with its seconds) and the overall fraction done; onLog a

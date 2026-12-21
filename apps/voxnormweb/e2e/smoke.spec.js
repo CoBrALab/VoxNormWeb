@@ -25,18 +25,11 @@ test("page is cross-origin isolated (COOP/COEP active)", async ({ page }) => {
   expect(await page.evaluate(() => self.crossOriginIsolated === true)).toBe(true);
 });
 
-test("a map on the wrong grid is named in the status line", async ({ page }) => {
+test("raw data is the only input, with its settings under Advanced settings and the store under Normative models", async ({ page }) => {
   await page.goto("/");
-  await page.locator("#modeMaps").check();
-  await page.locator("#imageInput").setInputFiles({ name: "not-a-nifti_FA.nii", mimeType: "application/octet-stream", buffer: Buffer.from("nope") });
-  await expect(page.locator("#statusText")).toContainText("not-a-nifti_FA.nii");
-  await expect(page.locator("#runButton")).toBeDisabled();
-});
-
-test("raw mode is the default, with its settings under Advanced settings and the store under Normative models", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#modeRaw")).toBeChecked();
   await expect(page.locator("#rawDropZone")).toBeVisible();
+  await expect(page.locator("input[name=inputMode]")).toHaveCount(0);
+  await expect(page.locator("#mapsMode")).toHaveCount(0);
   await expect(page.locator("#readoutTime")).toHaveCount(0);
   await expect(page.locator("#modelSection #storeUrl")).toBeVisible();
   await expect(page.locator("#advancedSettings #storeUrl")).toHaveCount(0);
@@ -44,26 +37,8 @@ test("raw mode is the default, with its settings under Advanced settings and the
   await expect(page.locator("#advancedSettings #correction")).toBeVisible();
   const threads = await page.evaluate(() => Math.min(8, navigator.hardwareConcurrency || 1));
   await expect(page.locator("#threads")).toHaveValue(String(threads));
-  // Maps mode has no advanced settings.
-  await page.locator("#modeMaps").check();
-  await expect(page.locator("#advancedSettings")).toBeHidden();
-  await expect(page.locator("#modelSection #storeUrl")).toBeVisible();
-});
-
-test("each mode shows its own file box, and the example menu loads into the maps input", async ({ page }) => {
-  await page.goto("/");
-  // Raw mode (the default): its drop box is visible, and the maps panel cannot take files.
-  await expect(page.locator("#rawDropZone")).toBeVisible();
-  await expect(page.locator("#mapsMode")).toHaveJSProperty("inert", true);
-  await expect(page.locator("#rawMode")).toHaveJSProperty("inert", false);
   const hint = await page.locator("#rawMode > p.nd-hint").evaluate((p) => p.firstChild.textContent.trim());
   expect(hint.length).toBeLessThanOrEqual(90);
-  // Maps mode: the example menu takes over the maps drop box, never the raw one.
-  await page.locator("#modeMaps").check();
-  await page.locator("#exampleControl select").focus();
-  await expect(page.locator("#dropZone")).toHaveClass(/nd-file-merged/);
-  await expect(page.locator("#rawDropZone")).not.toHaveClass(/nd-file-merged/);
-  await expect(page.locator("#rawMode")).toHaveJSProperty("inert", true);
 });
 
 test("raw picks add up, and removing them clears the acquisition fields", async ({ page }) => {

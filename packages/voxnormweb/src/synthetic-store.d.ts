@@ -31,6 +31,8 @@ export function writeSyntheticStore(dir: string, model: SyntheticModel, options?
 export function syntheticMap(model: SyntheticModel, marker: Marker, seed?: number, layout?: "ras" | "minc" | "las"): { bytes: Uint8Array; y: Float64Array };
 /** probCSF and probWM maps on the model's grid (a few 0, a few slightly negative), with their values in store voxel order. */
 export function syntheticTissue(model: SyntheticModel, seed?: number, layout?: "ras" | "minc" | "las"): Record<TissueCovariate, { bytes: Uint8Array; p: Float64Array }>;
+/** A raw run's native-view inputs for an identity registration over the model's box (the app's ?preprocessed testing folder): NIfTI bytes, the affine as text. */
+export function syntheticNative(model: SyntheticModel): { t1: Uint8Array; t1Mask: Uint8Array; affine: string; warpInverse: Uint8Array; ukb: Uint8Array };
 /** Store voxel at a world position (mm) of the model's grid, or -1. */
 export function storeVoxelAt(model: SyntheticModel, mm: readonly [number, number, number]): number;
 /** The store's models of one marker as the store reader gives them, in one block. */

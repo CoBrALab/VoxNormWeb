@@ -87,7 +87,6 @@ test.describe("raw DWI + T1", () => {
       if (download.suggestedFilename() === "raw_intermediate.zip") saving.push(download.saveAs(testInfo.outputPath("raw_intermediate.zip")));
     });
     await page.goto(query.size ? `/?${query}` : "/");
-    await expect(page.locator("#modeRaw")).toBeChecked();
     await page.locator("#rawInput").setInputFiles(files);
     await expect(page.locator("#rawFileList")).toContainText("T1:");
     if (CORRECTION) {

@@ -414,6 +414,39 @@ export function syntheticTissue(model, seed = 23, layout = "ras") {
   return out;
 }
 
+/**
+ * What a raw run's preprocessing hands the native view (the app's ?preprocessed testing folder),
+ * for a subject whose processed T1 is a 1 mm image over the model's box (the same voxel centres
+ * as its 2 mm grid) and whose registration to UKB space is the identity. Returns NIfTI bytes
+ * { t1, t1Mask, warpInverse, ukb } (ukb: the maps' 2 mm grid, zeros) and the affine as text, so
+ * the native z-maps fall on the maps' own grid.
+ */
+export function syntheticNative(model) {
+  const [n0, n1, n2] = model.shape;
+  const [ox, oy, oz] = [model.affine[3], model.affine[7], model.affine[11]];
+  const dims = [2 * n2 - 1, 2 * n1 - 1, 2 * n0 - 1];
+  const t1Data = new Float32Array(dims[0] * dims[1] * dims[2]);
+  for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
+    t1Data[x + dims[0] * (y + dims[1] * z)] = 50 + 25 * Math.sin(x / 3) * Math.cos(y / 4) + z;
+  }
+  const affine = [[1, 0, 0, ox], [0, 1, 0, oy], [0, 0, 1, oz], [0, 0, 0, 1]];
+  const ukb = gridNifti(model, new Float64Array(model.nVox), "ras");
+  // A zero displacement field on the 2 mm grid, in greedy's 5-D layout (x, y, z, 1, 3).
+  const [ux, uy, uz] = [n2, n1, n0];
+  const warpInverse = makeNifti([ux, uy, uz], [[2, 0, 0, ox], [0, 2, 0, oy], [0, 0, 2, oz], [0, 0, 0, 1]], new Float32Array(3 * ux * uy * uz));
+  const header = new DataView(warpInverse.buffer);
+  header.setInt16(40, 5, true);
+  header.setInt16(48, 1, true);
+  header.setInt16(50, 3, true);
+  return {
+    t1: makeNifti(dims, affine, t1Data),
+    t1Mask: makeNifti(dims, affine, new Float32Array(t1Data.length).fill(1)),
+    affine: "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n",
+    warpInverse,
+    ukb,
+  };
+}
+
 /** Store voxel at a world position (mm) of the model's grid, or -1. */
 export function storeVoxelAt(model, [x, y, z]) {
   const [i, j, k] = [(z + 12) / 2, (y + 14) / 2, (x + 12) / 2];
