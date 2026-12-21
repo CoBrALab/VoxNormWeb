@@ -2,7 +2,7 @@
 
 VoxNormWeb scores one person's diffusion microstructure maps against voxelwise normative models of the UK Biobank population and writes a z-score map for each. Everything runs in the browser: the data are never uploaded, and the only downloads are the model store, any ComBat models given by URL, and pinned model files.
 
-- **Input:** a diffusion series with its `.bval`, `.bvec` and BIDS sidecar, a T1-weighted image and, optionally, a reverse phase-encoding image. The app reproduces VoxNorm's preprocessing (SynthStrip, N4, denoising, SynthSeg on WebGPU; B-spline PE-polar, Synb0-DisCo or SyN-SDC; shoreline; DTI and NODDI fits; greedy registration), scores the maps, and takes the z-maps back to the subject's T1. A run takes 20 to 60 minutes.
+- **Input:** a diffusion series with its `.bval`, `.bvec` and BIDS sidecar, a T1-weighted image and, optionally, a reverse phase-encoding image. The app reproduces VoxNorm's preprocessing (SynthStrip, N4, denoising, SynthSeg on WebGPU; B-spline PE-polar or Synb0-DisCo; shoreline; DTI and NODDI fits; greedy registration), scores the maps, and takes the z-maps back to the subject's T1. A run takes 20 to 60 minutes.
 - **Models:** a model store in nmzarr format 0.3, such as VoxNorm's `models_v03.zarr`, from a local folder or a URL. Each voxel and marker has a PCNtoolkit Bayesian linear regression on age and the log tissue probabilities, with sex, scanner and sequence as batch effects.
 - **Site:** the subject is scored at their sex and at the store's most common scanner and sequence, as VoxNorm's `--mode apply` scores an unknown site, so site effects are not removed, unless the site's ComBat models are given.
 - **Never extrapolated:** a covariate outside a voxel's training range is scored at the range's nearest end.

@@ -225,7 +225,6 @@ function mockRun(overrides = {}) {
       assert.deepEqual([dims, frames, data[0], data[data.length - 1]], [[6, 6, 4], 2, 100, 50]);
       return new Float32Array(6 * 6 * 4);
     }),
-    fieldFromT1: count("fieldFromT1", async () => new Float32Array(6 * 6 * 4)),
     fieldFromSynb0: count("fieldFromSynb0", async () => ({ field: new Float32Array(6 * 6 * 4).fill(3), synthetic: new Float32Array(6 * 6 * 4).fill(80), registrationDice: 0.9, warning: null })),
     shoreline: count("shoreline", async ({ files }) => ({ "out.nii": files["dwi.nii"] })),
     fitDti: count("fitDti", async ({ mask }) => ({ FA: new Float32Array(mask.length).fill(0.5), MD: new Float32Array(mask.length).fill(0.001) })),
@@ -252,7 +251,8 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
     return { calls, done: runRawPipeline({ inputs, templates, tools }) };
   };
   for (const [overrides, message] of [
-    [{ correction: undefined }, /"undefined" is not one of reverse, synb0, syn, none/],
+    [{ correction: undefined }, /"undefined" is not one of reverse, synb0, none/],
+    [{ correction: "syn" }, /"syn" is not one of/],
     [{ correction: "pyhysco" }, /"pyhysco" is not one of/],
     [{ phaseEncodingDirection: "y" }, /not one of i, i-, j, j-, k, k-/],
     [{ correction: "reverse" }, /needs the reverse-PE image/],
@@ -292,7 +292,6 @@ test("runRawPipeline on one shell fits DTI only and gives FA and MD in UK Bioban
   for (const map of Object.values(result.maps)) assert.deepEqual(map.dims, [5, 5, 5]);
   assert.equal(calls.fitNoddi, undefined);
   assert.equal(calls.fieldFromReverse, undefined);
-  assert.equal(calls.fieldFromT1, undefined);
   assert.equal(result.intermediate.field_hz, undefined);
   // With a reverse-PE b0 on the series' grid, B-spline PE-polar's field goes to shoreline.
   const withReverse = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" });
@@ -397,25 +396,6 @@ test("cropForSynthseg pads the percentiles in float32 and never over brain voxel
   assert.ok(atHigh >= Math.ceil(0.005 * (crop.data.length - 1)) + 2, "enough voxels at the 99.5th percentile");
 });
 
-test("SyN-SDC gets the T1 after N4 and the Rician denoise, not the N4 T1 alone", async () => {
-  const { inputs, templates, tools } = mockRun({ correction: "syn" });
-  const { denoise, fieldFromT1 } = tools;
-  // The T1's Rician denoise marks its output: every voxel becomes 7.
-  tools.denoise = async (image, options) => {
-    if (options?.noiseModel !== "Rician") return denoise(image, options);
-    const volume = await readVolume(image);
-    return writeNifti({ ...volume, data: new Float32Array(volume.data.length).fill(7) });
-  };
-  let t1 = null;
-  tools.fieldFromT1 = async (options) => {
-    t1 = await readVolume(options.t1);
-    return fieldFromT1(options);
-  };
-  await runRawPipeline({ inputs, templates, tools });
-  assert.ok(t1, "fieldFromT1 ran");
-  assert.ok(t1.data.every((v) => v === 7), "fieldFromT1's T1 is the denoised one");
-});
-
 test("Synb0-DisCo gets the series' first b0 and the N4-corrected, denoised T1; its field goes to shoreline with PE-axis PEAS", async () => {
   const { inputs, templates, tools, calls } = mockRun({ correction: "synb0", totalReadoutTime: 0.06 });
   const { denoise, n4, shoreline, fieldFromSynb0 } = tools;
@@ -445,7 +425,6 @@ test("Synb0-DisCo gets the series' first b0 and the N4-corrected, denoised T1; i
   const logs = [];
   const result = await runRawPipeline({ inputs, templates, tools, onLog: (line) => logs.push(line) });
   assert.equal(calls.fieldFromSynb0, 1);
-  assert.equal(calls.fieldFromT1, undefined);
   assert.deepEqual([seen.b0.dims, seen.b0.frames], [[6, 6, 4], 1]);
   assert.ok(seen.b0.data.every((v) => v === 100), "the series' first b0");
   assert.ok(seen.t1.data.every((v) => v === 7), "the T1 after N4 and denoising");
@@ -563,13 +542,13 @@ test("runRawPipeline uses one readout time for the field and for eddy's acqp: 0.
     await runRawPipeline({ inputs, templates, tools });
     assert.equal(readout, used, String(given));
   }
-  const { inputs, templates, tools } = mockRun({ correction: "syn" });
+  const { inputs, templates, tools } = mockRun({ correction: "synb0" });
   let fieldReadout = null;
   let acqp = null;
-  const { fieldFromT1, shoreline } = tools;
-  tools.fieldFromT1 = async (options) => {
+  const { fieldFromSynb0, shoreline } = tools;
+  tools.fieldFromSynb0 = async (options) => {
     fieldReadout = options.totalReadoutTime;
-    return fieldFromT1(options);
+    return fieldFromSynb0(options);
   };
   tools.shoreline = async (options) => {
     acqp = new TextDecoder().decode(options.files.acqp);
@@ -607,7 +586,6 @@ test("runRawPipeline passes --peas_pe to shoreline only with a B-spline PE-polar
   for (const [overrides, expectFlag] of [
     [reverse, true],
     [{ correction: "synb0" }, true],
-    [{ correction: "syn" }, false],
     [{ correction: "none" }, false],
   ]) {
     const { inputs, templates, tools } = mockRun(overrides);

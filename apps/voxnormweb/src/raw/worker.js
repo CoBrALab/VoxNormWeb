@@ -4,7 +4,7 @@
 //        bytes; settings.threads, the thread budget; settings.synthsegVoxelSizeMm and
 //        settings.keepIntermediate (testing only)
 //   out: { step: { id, state, seconds } }, { log } (technical log) and { progress } (status bar
-//        only: shoreline's and SyN-SDC's progress lines) while it runs,
+//        only: the tools' progress lines) while it runs,
 //        then { result: { maps, native, timings, intermediate? } } (volumes as NIfTI bytes,
 //        transforms as text; native: what native-worker.js takes the z-maps back to the T1 with)
 //        or { error }

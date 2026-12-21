@@ -53,8 +53,8 @@ test("the sidecar gives the direction and the readout time, each only when valid
 test("a run lists what it still needs", () => {
   const files = ["sub-01_T1w.nii.gz", "dwi.nii.gz", "dwi.bval", "dwi.bvec"].map(file);
   const sorted = sortRawFiles(files, new Map([[files[2], 30]]));
-  assert.deepEqual(missingForRun(sorted, { direction: "j", correction: "syn" }), [], "no readout time is needed");
-  assert.deepEqual(missingForRun(sorted, { direction: "", correction: "syn" }), ["the phase-encoding direction"]);
+  assert.deepEqual(missingForRun(sorted, { direction: "j", correction: "synb0" }), [], "no readout time is needed");
+  assert.deepEqual(missingForRun(sorted, { direction: "", correction: "synb0" }), ["the phase-encoding direction"]);
   assert.equal(missingForRun(sorted, { direction: "j", correction: "reverse" }).length, 1);
 });
 

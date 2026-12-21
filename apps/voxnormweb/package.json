@@ -16,7 +16,6 @@
     "@neurodesk/brain-extraction": "workspace:*",
     "@neurodesk/dwi2trx": "workspace:*",
     "@neurodesk/greedy": "workspace:*",
-    "@neurodesk/hmc-registration": "workspace:*",
     "@neurodesk/n4": "workspace:*",
     "@neurodesk/noddi": "workspace:*",
     "@neurodesk/pepolar": "workspace:*",

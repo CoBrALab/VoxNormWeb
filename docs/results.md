@@ -74,7 +74,7 @@ The no-reverse-PE column was measured on 2026-12-17; PR #49 changed only the rev
 
 ## Without a reverse image: Synb0-DisCo against VoxNorm's topup route (2026-12-20)
 
-The 12 sessions with a reverse image, run **without** it, and scored against VoxNorm's topup route on the same sessions: the reference uses the real reverse image, so it shows how close each route without one comes to a measured field. Synb0-DisCo is `@neurodesk/sdc`'s port ([neurodesk/webapps#1236](https://github.com/neurodesk/webapps/pull/1236), `vendor/webapps` at `a858b1a41`; [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)), SyN-SDC the previous fallback; the reverse-image row is the [run above](#raw-pipeline-against-voxnorm-2026-12-18). Node, 8 threads per run, 24 runs at once on one 192-core node.
+The 12 sessions with a reverse image, run **without** it, and scored against VoxNorm's topup route on the same sessions: the reference uses the real reverse image, so it shows how close each route without one comes to a measured field. Synb0-DisCo is `@neurodesk/sdc`'s port ([neurodesk/webapps#1236](https://github.com/neurodesk/webapps/pull/1236), `vendor/webapps` at `a858b1a41`; [#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)), SyN-SDC the previous fallback, removed from the app since (2026-12-21) on these results; the reverse-image row is the [run above](#raw-pipeline-against-voxnorm-2026-12-18). Node, 8 threads per run, 24 runs at once on one 192-core node.
 
 | Median [min–max] over 12 sessions | FA | MD | ICVF | ISOVF | OD |
 |---|---|---|---|---|---|
@@ -134,6 +134,8 @@ On the 100 reverse-PE b0 pairs of an SDC audit, against topup on the same pairs:
 The fields differ from topup's by a constant offset of up to 30 Hz in a few pairs. The FA-to-T1 registration absorbs it.
 
 ## SyN-SDC's T1 (2026-12-13)
+
+SyN-SDC has since been removed from the app; this section stays as the record.
 
 On the 9 sessions without a reverse image then available, SyN-SDC given the pipeline's denoised T1 against the T1 of #36 (the rest of the pipeline identical):
 

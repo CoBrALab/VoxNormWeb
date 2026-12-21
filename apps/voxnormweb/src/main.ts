@@ -984,7 +984,7 @@ async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunRes
         if (line) log.log(line, "info");
       },
       onLog: (line) => log.log(line, "info"),
-      // shoreline's and SyN-SDC's progress, under the step they belong to: status bar only.
+      // The tools' progress (B-spline PE-polar, Synb0-DisCo, shoreline), under the step they belong to: status bar only.
       onProgress: (line) => showStatus(`${stepLabel}… ${line}`),
     });
     const context: RawContext = { native: result.native, ukb: shortcut?.ukb ?? templates.t1_2mm, threads };

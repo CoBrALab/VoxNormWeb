@@ -20,8 +20,8 @@ export function runSynb0(
   correctSynb0: (options: any) => Promise<any>,
   options: { b0: Uint8Array; t1: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number; assets: Record<string, Uint8Array>; runtime: Record<string, unknown>; signal?: AbortSignal; onProgress?: (line: string) => void },
 ): Promise<{ field: Float32Array; synthetic: Float32Array; registrationDice: number; warning: string | null }>;
-export type Correction = "reverse" | "synb0" | "syn" | "none";
-/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 through a synthetic b0 (Synb0-DisCo), from the T1 by registration (SyN-SDC), or none. */
+export type Correction = "reverse" | "synb0" | "none";
+/** The susceptibility corrections: from a reverse-PE b0 (B-spline PE-polar), from the T1 through a synthetic b0 (Synb0-DisCo), or none. */
 export const CORRECTIONS: readonly Correction[];
 /** The total readout time (s) when the sidecar gives none: field estimation and eddy both use it, so it does not change the maps. */
 export const READOUT_TIME: number;
@@ -83,8 +83,6 @@ export interface RawTools {
    * template's brain after the MNI registration, and a warning when that Dice is low (else null).
    */
   fieldFromSynb0(options: { b0: Uint8Array; t1: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number; signal?: AbortSignal }): Promise<{ field: Float32Array; synthetic: Float32Array; registrationDice: number; warning: string | null }>;
-  /** SyN-SDC; `t1` is the T1 already N4-corrected and denoised, which it masks and clips without denoising it again. */
-  fieldFromT1(options: { dwi: Uint8Array; bval: string; bvec: string; t1: Uint8Array; t1Mask: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   shoreline(options: { files: Record<string, Uint8Array | string>; args: string[] }): Promise<any>;
   fitDti(options: { volume: Volume; bvals: number[]; bvecs: number[][]; mask: Float32Array }): Promise<{ FA: Float32Array; MD: Float32Array }>;
   fitNoddi(options: { volume: Volume; bvals: number[]; bvecs: number[][]; mask: Float32Array }): Promise<{ ICVF: Float32Array; ISOVF: Float32Array; OD: Float32Array }>;

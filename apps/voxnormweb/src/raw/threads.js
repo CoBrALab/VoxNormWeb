@@ -7,7 +7,7 @@
 //   pepolar      B-spline PE-polar's rayon threads, at most its MAX_THREADS (8, as upstream's sdc app),
 //                for the reverse-PE field and Synb0-DisCo's
 //   greedy       rayon threads, at most 8 as upstream's greedy app (1 runs the single-threaded build);
-//                the T1-to-UKB registrations, Synb0-DisCo's and SyN-SDC's
+//                the T1-to-UKB registrations and Synb0-DisCo's
 //   denoise      DenoiseImage slabs at once (denoise-slabs.js), one single-threaded module each
 //   noddi        NODDI chunk workers: plain workers, so they need no cross-origin isolation
 // Every tool but the NODDI workers is WebAssembly linked with threads (shared memory), which needs
@@ -15,8 +15,8 @@
 // shared memory, so browserTools refuses to start without it); the native view's greedy gets 1
 // thread without it. The DTI fit (niimath dtifit),
 // N4, and BET always run on 1 thread (N4: its threaded ITK build gives results that depend on the
-// thread count, while one thread matches ANTs byte for byte), as do SyN-SDC's N4 (of the mean b0), field fit and unwarp;
-// MindGrab's CPU backend (Synb0-DisCo's T1 mask, SyN-SDC's EPI mask) sizes its own pool from the device.
+// thread count, while one thread matches ANTs byte for byte);
+// MindGrab's CPU backend (Synb0-DisCo's T1 mask) sizes its own pool from the device.
 import { MAX_THREADS as PEPOLAR_MAX_THREADS } from "@neurodesk/pepolar";
 import { MAX_THREADS as SHORELINE_MAX_THREADS } from "@neurodesk/shoreline";
 
@@ -54,5 +54,5 @@ export function describePlan(plan) {
     `NODDI fit workers ${plan.noddi}`,
     `greedy ${plan.greedy}`,
   ];
-  return `Threads: ${plan.budget}: ${parts.join(", ")}; N4, BET, the DTI fit, and SyN-SDC's N4, field fit and unwarp use 1`;
+  return `Threads: ${plan.budget}: ${parts.join(", ")}; N4, BET and the DTI fit use 1`;
 }
