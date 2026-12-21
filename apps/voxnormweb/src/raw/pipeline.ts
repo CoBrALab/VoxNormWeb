@@ -42,8 +42,8 @@ export async function loadTemplates(signal?: AbortSignal): Promise<Templates> {
   return Object.fromEntries(entries) as Templates;
 }
 
-/** The folder of Synb0-DisCo's model files (synb0-assets.ts), or null while they are not hosted. */
-export const synb0Models = (): string | null => synb0ModelUrl(location.search, location.href);
+/** The folder of Synb0-DisCo's model files (synb0-assets.ts). */
+const synb0Models = (): string => synb0ModelUrl(location.search, location.href);
 
 /** Where the app serves its staged runtime files (public/), and the Synb0-DisCo files' folder. */
 function urls() {

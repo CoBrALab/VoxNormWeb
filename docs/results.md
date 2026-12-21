@@ -108,6 +108,19 @@ Synb0-DisCo's field has topup's shape but about 70% of its strength, in every se
 | Field step in the browser (session A, 8 threads) | 96 s | |
 | Browser memory during the field step (Chromium RSS, summed) | 11.9 GB; the run's peak, 13.5 GB, is in the DTI and NODDI fits | |
 
+## Which T1 Synb0-DisCo gets (2026-12-21)
+
+The same 12 sessions without their reverse image, scored against VoxNorm's topup route, with four T1 inputs to Synb0-DisCo ([#45](https://github.com/CoBrALab/VoxNormWeb/issues/45), `vendor/webapps` at `53068cbfe`). Node, 5 threads per run; the T1 as acquired gives the same z-maps at 8 threads. Median [min–max] over 12 sessions.
+
+| T1 given to Synb0-DisCo | FA z r | MD z r | ICVF z r | ISOVF z r | OD z r | Field step | Registration Dice |
+|---|---|---|---|---|---|---|---|
+| As acquired (VoxNorm's input; MindGrab mask and N4 in the port) | 0.875 [0.83–0.89] | 0.871 [0.81–0.90] | 0.850 [0.76–0.91] | 0.837 [0.79–0.86] | 0.826 [0.79–0.88] | 126 s | 0.895 [0.888] |
+| **N4 + denoised, MindGrab mask, no second N4 (the app)** | 0.876 [0.83–0.89] | 0.871 [0.82–0.90] | 0.847 [0.76–0.91] | 0.839 [0.79–0.87] | 0.827 [0.79–0.88] | 73 s | 0.898 [0.890] |
+| N4 + denoised, SynthStrip no-CSF mask, no second N4 | 0.870 [0.82–0.88] | 0.867 [0.81–0.89] | 0.845 [0.75–0.91] | 0.833 [0.78–0.85] | 0.823 [0.78–0.87] | 53 s | 0.862 [0.842] |
+| N4 + denoised, SynthStrip mask, the port's N4 again | 0.859 [0.80–0.88] | 0.854 [0.79–0.89] | 0.841 [0.75–0.91] | 0.822 [0.76–0.85] | 0.814 [0.77–0.86] | 110 s | 0.862 [0.842] |
+
+The app's input against the T1 as acquired, paired: z r +0.0004 to +0.0011 (median per marker), higher in 8 or 9 of the 12 sessions; its field against topup's r 0.923 and slope 0.70 (0.917 and 0.69 as acquired). SynthStrip's tighter mask costs about 0.005 z r, and a second N4 about 0.01–0.02.
+
 ## Susceptibility field with a reverse image (2026-12-16)
 
 On the 100 reverse-PE b0 pairs of an SDC audit, against topup on the same pairs:
@@ -138,6 +151,7 @@ The greedy calls of a run share one WebAssembly instance. In Node, its heap peak
 |---|---|---|---|
 | Raw preprocessing, one session with a reverse image | headless Chromium, no GPU, 8 threads, SynthSeg at the 1.5 mm testing setting | 11.0 min (B-spline PE-polar: 7 s) | 2026-12-16 |
 | Raw preprocessing, the same session without its reverse image, Synb0-DisCo | same | 17.3 min (Synb0-DisCo: 96 s, of which 5 s per network fold; its field is Node's, median \|difference\| 0.008 Hz) | 2026-12-20 |
+| Raw preprocessing, the same session, Synb0-DisCo on the preprocessed T1 alongside SynthSeg | same | 14.2 min, of which T1 denoising 4.2 min (70 s in another run on the same node type: that step varies); Synb0-DisCo 63 s, all during SynthSeg (Dice 0.899, as Node's) | 2026-12-21 |
 | Raw pipeline, reverse-PE route | Node, 8 threads, 24 sessions at once on one 192-core node, SynthSeg at 1 mm | 18.3 min [15.7–19.1] per session; field 19 s; registration 170 s | 2026-12-18 |
 | Raw pipeline, SyN-SDC route | same | 21.3 min [19.7–22.5] per session; field 204 s; registration 151 s | 2026-12-17 |
 | Raw pipeline, Synb0-DisCo route (12 reverse-PE sessions without their reverse image) | same | 20.0 min [17.7–20.8] per session; field 126 s | 2026-12-20 |

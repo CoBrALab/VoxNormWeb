@@ -67,8 +67,8 @@ export interface RawTools {
    */
   fieldFromReverse(options: { pair: Uint8Array; phaseEncodingDirection: string; totalReadoutTime: number }): Promise<Float32Array>;
   /**
-   * Synb0-DisCo (neurodesk/webapps#1236): a synthetic undistorted b0 from `t1` (the T1 as given, not
-   * preprocessed) and `b0` (a 3D NIfTI on the series' grid), then B-spline PE-polar between the two.
+   * Synb0-DisCo (neurodesk/webapps#1236): a synthetic undistorted b0 from `t1` (the T1 already N4-corrected
+   * and denoised: the tool makes its own MindGrab mask and skips its N4) and `b0` (a 3D NIfTI on the series' grid), then B-spline PE-polar between the two.
    * Returns the field in Hz and the synthetic b0 on the series' grid, the Dice of the T1 brain with the
    * template's brain after the MNI registration, and a warning when that Dice is low (else null).
    */

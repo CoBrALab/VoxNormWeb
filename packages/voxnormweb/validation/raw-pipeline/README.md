@@ -23,7 +23,7 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 | `NM_UKB_TEMPLATES` | The UKB templates | `templates/UKB` in the VoxNorm checkout |
 | `THREADS` | Threads per run | |
 | `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR` | Use a neurodesk/webapps package checkout instead of the vendored one. `GREEDY_DIR` covers SyN-SDC's greedy calls as well as the T1 and FA registrations; `SDC_DIR` covers SyN-SDC and Synb0-DisCo | The vendored packages |
-| `SYNB0_DIR` | The folder that holds Synb0-DisCo's model files (`models/sdc-synb0.manifest.json` in vendor/webapps lists them, with their SHA-256). They are not hosted yet, so a run without a reverse image needs it, or the files in the sdc package's cache | The sdc package's cache |
+| `SYNB0_DIR` | The folder that holds Synb0-DisCo's model files (`models/sdc-synb0.manifest.json` in vendor/webapps lists them, with their SHA-256). A missing file is downloaded into it from neurodesk's Hugging Face dataset, unless `NEURODESK_OFFLINE=1` | The sdc package's cache |
 | `SDC_REGISTRATION` | The SyN-SDC backend: `greedy` (as the app) or `ants` (with the distortion prior). An `SDC_DIR` from before neurodesk/webapps#1058 has only `ants` | `greedy` |
 | `SYNTHSEG_MODE` | The SynthSeg mode | `default`, as in a01 |
 | `SYNTHSEG_MAX_VOXELS` | Crop the T1 for SynthSeg as the browser must, to at most this many padded voxels (for example 7456540, a 2 GiB buffer) | No crop |

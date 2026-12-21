@@ -46,20 +46,6 @@ const fetchBytes = async (url, what) => {
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** Posts one message to a new module worker and resolves with its reply ({ error } rejects). */
-function runWorkerOnce(url, message) {
-  const worker = new Worker(url, { type: "module" });
-  return new Promise((resolve, reject) => {
-    worker.onerror = (event) => { worker.terminate(); reject(new Error(event.message || "A worker failed.")); };
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (data?.error !== undefined) reject(new Error(data.error));
-      else resolve(data);
-    };
-    worker.postMessage(message);
-  });
-}
-
 /** gzip in the browser, for the derivatives correctSynb0 writes (only the field and synthetic b0 are read back). */
 const gzip = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 
@@ -92,7 +78,7 @@ async function synthsegMaxVoxels() {
 /**
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, pepolarThreads, pepolarSingle, bet, mindgrab, fitWorker,
  *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs; synb0Models, the folder of the
- *   Synb0-DisCo files (synb0-assets.ts), or null while they are not hosted
+ *   Synb0-DisCo files (synb0-assets.ts)
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
  * @param onLog a line for the technical log
  * @param onProgress a line of a tool's progress (B-spline PE-polar, shoreline, SyN-SDC, Synb0-DisCo), for the status bar only
@@ -237,17 +223,18 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       return (await readVolume(result.files[result.names.field])).data;
     },
     // Synb0-DisCo (neurodesk/webapps#1236): @neurodesk/sdc's correctSynb0 on the series' first b0 and the
-    // T1 as given, with this worker's tools in place of the sdc app's single-threaded workers:
+    // T1 already N4-corrected and denoised, with this worker's tools in place of the sdc app's
+    // single-threaded workers:
+    // - MindGrab (the brain mask): its CPU backend, which sizes its own thread pool;
+    // - N4: skipped (the T1 is already bias-corrected), which removes the one single-threaded step;
     // - greedy: the `greedy` above (threaded with plan.greedy threads, or the single-threaded build), as
     //   SyN-SDC's calls; both give the same bytes;
     // - pepolar: B-spline PE-polar in this worker, threaded with plan.pepolar threads (the same field as
     //   the single-threaded build), with the synthetic b0 as an undistorted target (readout 0);
     // - the five folds: ONNX Runtime Web's WebAssembly backend in this worker, one session at a time, on
-    //   the threads SynthStrip set (ONNX Runtime fixes its thread count when it first starts);
-    // - N4 (default settings, weighted by MindGrab's mask): the sdc package's N4 worker, single-threaded.
+    //   the threads SynthStrip set (ONNX Runtime fixes its thread count when it first starts).
     // The files are fetched once, checked against their SHA-256 and kept in the browser's cache.
     async fieldFromSynb0({ b0, t1, phaseEncodingDirection, totalReadoutTime }) {
-      if (!urls.synb0Models) throw new Error("Synb0-DisCo's model files are not hosted yet: choose SyN-SDC, or give the folder that holds them.");
       const assets = {};
       for (const [name, integrity] of Object.entries(SYNB0_ASSETS)) {
         onProgress(`Synb0-DisCo: loading ${name}`);
@@ -256,7 +243,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       ort.env.wasm.wasmPaths = { wasm: ortWasm, mjs: ortModule };
       const runtime = {
         mindgrab: async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask,
-        n4T1: async (image, weight) => (await runWorkerOnce(urls.n4Worker, { image, weight, kernel: { module: urls.n4Module }, profile: "default" })).output,
+        n4T1: async (image) => image, // the T1 is already bias-corrected (pipeline index.js)
         greedy: createGreedyRunner(greedyModule, greedy),
         async pepolar({ image, acqparams, options }, { onLog: log } = {}) {
           pepolar ??= await loadPepolar({ threadsUrl: urls.pepolarThreads, singleUrl: urls.pepolarSingle, threads: plan.pepolar });

@@ -165,6 +165,21 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   intermediate.t1_n4 = t1N4;
   const t1Denoised = await step("t1-denoise", async () => readVolume(await tools.denoise(f32(t1N4), { noiseModel: "Rician" })));
   intermediate.t1_n4_denoise = t1Denoised;
+  // Synb0-DisCo on the T1 as preprocessed above (N4 and Rician DenoiseImage) and the series' first b0
+  // (d01's b0_main, after padding): its tools make their own brain mask (MindGrab, wider than SynthStrip's
+  // no-CSF mask, as the template brain it registers to) and skip their N4. Against VoxNorm's topup route
+  // this matches the T1 as given (#45: z r +0.001, 8-9 of 12 sessions higher) in 73 s, not 126 s. It starts
+  // now and runs alongside SynthSeg (on the GPU in the browser); the dwi-field step waits for it, and its
+  // failure surfaces there. Its topup step is B-spline PE-polar with the synthetic b0 as an undistorted
+  // target (readout 0).
+  let synb0 = null;
+  if (inputs.correction === "synb0") {
+    const started = performance.now();
+    synb0 = tools
+      .fieldFromSynb0({ b0: f32(b0), t1: f32(t1Denoised), phaseEncodingDirection: pe, totalReadoutTime: readout })
+      .then((out) => ({ ...out, seconds: (performance.now() - started) / 1000 }));
+    synb0.catch(() => {}); // handled when dwi-field awaits it
+  }
   const t1Norm = normalizeT1(t1Denoised, t1Mask);
   intermediate.t1_norm = t1Norm;
   const tissues = await step("t1-segment", async () => {
@@ -194,12 +209,9 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
       return withData(dwi, await tools.fieldFromReverse({ pair: f32(withData(dwi, pair, 2)), phaseEncodingDirection: pe, totalReadoutTime: readout }));
     }
     if (inputs.correction === "synb0") {
-      // d02's synb0 route: Synb0-DisCo on d01's b0_main (the series' first b0, after padding) and the
-      // T1 as given (the container runs its own bias correction and brain extraction). Its topup
-      // step is B-spline PE-polar with the synthetic b0 as an undistorted target (readout 0).
-      const out = await tools.fieldFromSynb0({ b0: f32(b0), t1: f32(t1), phaseEncodingDirection: pe, totalReadoutTime: readout });
+      const out = await synb0;
       intermediate.synb0_b0 = withData(b0, out.synthetic);
-      onLog(`Synb0-DisCo: T1 to template brain Dice ${out.registrationDice.toFixed(3)}`);
+      onLog(`Synb0-DisCo: T1 to template brain Dice ${out.registrationDice.toFixed(3)}; ${Math.round(out.seconds)} s, alongside SynthSeg`);
       if (out.warning) onLog(out.warning);
       return withData(dwi, out.field);
     }

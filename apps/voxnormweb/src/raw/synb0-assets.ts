@@ -15,22 +15,15 @@ export const SYNB0_ASSETS = Object.freeze({
   "mni_icbm152_t1_tal_nlin_asym_09c_mask_2_5.nii.gz": Object.freeze({ bytes: 709140, sha256: "4ab74a441331706ecc923ab412da2b8bf1da5ecc118eb3e19e5530bf18d4a54f" }),
 });
 
-/**
- * The folder that serves the files, or null while they are not hosted: Synb0-DisCo's weights were
- * trained on HCP and BLSA data, and upstream has yet to accept their data-use terms (the manifest's
- * upload status is "pending"). Until then the app offers Synb0-DisCo only when the page URL names a
- * folder (?synb0Models=…, for testing), and otherwise keeps SyN-SDC.
- */
-export const SYNB0_BASE_URL: string | null = null;
+/** The folder that serves the files: neurodesk's Hugging Face dataset at a pinned commit, as the manifest's base_url. */
+export const SYNB0_BASE_URL = "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/";
 
 /**
- * The folder to fetch the files from: `?synb0Models=<folder URL>` in the page URL (testing), else
- * SYNB0_BASE_URL. An absolute URL ending in "/", or null when there is none.
+ * The folder to fetch the files from: `?synb0Models=<folder URL>` in the page URL (testing, e.g. a
+ * local copy), else SYNB0_BASE_URL. An absolute URL ending in "/".
  * `search` is the page's location.search; `base` the page's URL, which a relative folder is resolved against.
  */
-export function synb0ModelUrl(search: string, base: string): string | null {
-  const given = new URLSearchParams(search).get("synb0Models") || SYNB0_BASE_URL;
-  if (!given) return null;
-  const url = new URL(given, base).href;
+export function synb0ModelUrl(search: string, base: string): string {
+  const url = new URL(new URLSearchParams(search).get("synb0Models") || SYNB0_BASE_URL, base).href;
   return url.endsWith("/") ? url : `${url}/`;
 }

@@ -1,5 +1,5 @@
 // The Synb0-DisCo pins the browser fetches agree with the vendored manifest (neurodesk/webapps#1236),
-// and the model folder comes from the page URL until upstream hosts the files.
+// and they come from upstream's pinned folder unless the page URL names another (testing).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -10,11 +10,10 @@ const manifest = JSON.parse(readFileSync(new URL("../../../vendor/webapps/models
 test("the Synb0-DisCo pins are the vendored manifest's", () => {
   const pinned = Object.fromEntries(manifest.assets.map(({ filename, bytes, sha256 }) => [filename, { bytes, sha256 }]));
   assert.deepEqual(JSON.parse(JSON.stringify(SYNB0_ASSETS)), pinned);
-  // Hosted upstream: then SYNB0_BASE_URL should follow the manifest's base_url.
-  assert.equal(SYNB0_BASE_URL, manifest.base_url ?? null);
+  assert.equal(SYNB0_BASE_URL, manifest.base_url);
 });
 
-test("the model folder comes from ?synb0Models, as an absolute URL ending in /", () => {
+test("the model folder is upstream's, or ?synb0Models as an absolute URL ending in /", () => {
   const page = "https://example.org/VoxNormWeb/?x=1";
   assert.equal(synb0ModelUrl("", page), SYNB0_BASE_URL);
   assert.equal(synb0ModelUrl("?synb0Models=models/synb0", page), "https://example.org/VoxNormWeb/models/synb0/");

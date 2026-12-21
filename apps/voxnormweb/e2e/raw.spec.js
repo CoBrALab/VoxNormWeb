@@ -38,7 +38,7 @@ const SYNTHSEG_VOXEL = process.env.VOXNORMWEB_RAW_SYNTHSEG_VOXEL;
 const THREADS = process.env.VOXNORMWEB_RAW_THREADS;
 // VOXNORMWEB_RAW_KEEP=1: also save raw_intermediate.zip, the UKB-space maps and every intermediate.
 const KEEP = process.env.VOXNORMWEB_RAW_KEEP === "1";
-// A folder holding Synb0-DisCo's model files (synb0-assets.ts), served locally until upstream hosts them.
+// A folder holding Synb0-DisCo's model files (synb0-assets.ts), served locally in place of upstream's.
 const SYNB0_MODELS = process.env.VOXNORMWEB_SYNB0_MODELS;
 // A correction to choose in place of the one the files give (e.g. synb0 on a session with a reverse image).
 const CORRECTION = process.env.VOXNORMWEB_RAW_CORRECTION;

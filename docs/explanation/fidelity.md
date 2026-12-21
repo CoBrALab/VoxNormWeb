@@ -39,7 +39,7 @@ For scale: VoxNorm against itself, run twice on the same session, agrees at z r 
 
 Largest first, as of the latest run:
 
-1. **The susceptibility field without a reverse phase-encoding image.** VoxNorm synthesizes an undistorted b0 with Synb0-DisCo and runs topup. The app now runs the same network and B-spline PE-polar in place of topup ([#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)). Measured against topup with the real reverse image, its field has the right shape but is weaker, and its z-maps come much closer to the reverse-image route's than SyN-SDC's did. Until the model files are hosted, the app falls back to SyN-SDC, whose field hardly resembles topup's. This is the main open gap.
+1. **The susceptibility field without a reverse phase-encoding image.** VoxNorm synthesizes an undistorted b0 with Synb0-DisCo and runs topup. The app now runs the same network and B-spline PE-polar in place of topup ([#45](https://github.com/CoBrALab/VoxNormWeb/issues/45)). Measured against topup with the real reverse image, its field has the right shape but is weaker, and its z-maps come much closer to the reverse-image route's than SyN-SDC's did. SyN-SDC, the other choice without a reverse image, gives a field that hardly resembles topup's. This is the main open gap.
 2. **The field with a reverse image.** B-spline PE-polar matches topup's field closely, but not exactly: a constant offset (absorbed by the registration) and a small residual near the skull base.
 3. **Eddy currents and motion.** shoreline is not eddy. Their outlier detection and their alignment between shells differ in detail, and NODDI's ICVF amplifies such differences in voxels next to CSF.
 4. **The T1 steps and SynthSeg** match VoxNorm exactly.

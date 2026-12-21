@@ -416,11 +416,11 @@ test("SyN-SDC gets the T1 after N4 and the Rician denoise, not the N4 T1 alone",
   assert.ok(t1.data.every((v) => v === 7), "fieldFromT1's T1 is the denoised one");
 });
 
-test("Synb0-DisCo gets the series' first b0 and the T1 as given; its field goes to shoreline with PE-axis PEAS", async () => {
+test("Synb0-DisCo gets the series' first b0 and the N4-corrected, denoised T1; its field goes to shoreline with PE-axis PEAS", async () => {
   const { inputs, templates, tools, calls } = mockRun({ correction: "synb0", totalReadoutTime: 0.06 });
   const { denoise, n4, shoreline, fieldFromSynb0 } = tools;
-  // N4 and the Rician denoise mark their outputs, which the Synb0-DisCo T1 must not carry (VoxNorm
-  // gives the container the T1 as given).
+  // N4 and the Rician denoise mark their outputs: the Synb0-DisCo T1 is the denoised one (its tools
+  // skip their own N4 and make their own MindGrab mask).
   tools.n4 = async (image, mask) => {
     const volume = await readVolume(await n4(image, mask));
     return writeNifti({ ...volume, data: new Float32Array(volume.data.length).fill(5) });
@@ -448,12 +448,53 @@ test("Synb0-DisCo gets the series' first b0 and the T1 as given; its field goes 
   assert.equal(calls.fieldFromT1, undefined);
   assert.deepEqual([seen.b0.dims, seen.b0.frames], [[6, 6, 4], 1]);
   assert.ok(seen.b0.data.every((v) => v === 100), "the series' first b0");
-  assert.ok(seen.t1.data.some((v) => v !== 5 && v !== 7), "the T1 before N4 and denoising");
+  assert.ok(seen.t1.data.every((v) => v === 7), "the T1 after N4 and denoising");
+  assert.equal(seen.t1Mask, undefined, "no SynthStrip mask: Synb0-DisCo makes its own");
   assert.deepEqual([seen.phaseEncodingDirection, seen.totalReadoutTime], ["j", 0.06]);
   assert.ok(field.data.every((v) => v === 3), "Synb0-DisCo's field is shoreline's");
   assert.ok(args.includes("--field=field.nii") && args.includes("--peas_pe"));
   assert.ok(result.intermediate.synb0_b0.data.every((v) => v === 80));
   assert.ok(logs.some((line) => /Synb0-DisCo: T1 to template brain Dice 0\.900/.test(line)));
+});
+
+test("Synb0-DisCo runs alongside SynthSeg: it starts after the denoising and dwi-field waits for it", async () => {
+  const { inputs, templates, tools } = mockRun({ correction: "synb0" });
+  const { denoise, synthseg, fieldFromSynb0 } = tools;
+  const events = [];
+  let finish;
+  const gate = new Promise((resolve) => (finish = resolve));
+  tools.fieldFromSynb0 = async (options) => {
+    events.push("synb0 start");
+    await gate; // still running while the T1 steps go on
+    events.push("synb0 end");
+    return fieldFromSynb0(options);
+  };
+  tools.denoise = async (image, options) => {
+    if (options?.noiseModel === "Rician") events.push("t1 denoise");
+    return denoise(image, options);
+  };
+  tools.synthseg = async (image) => {
+    events.push("synthseg");
+    finish();
+    return synthseg(image);
+  };
+  const steps = [];
+  const logs = [];
+  await runRawPipeline({ inputs, templates, tools, onStep: (id, state) => state === "start" && steps.push(id), onLog: (line) => logs.push(line) });
+  assert.deepEqual(events.slice(0, 4), ["t1 denoise", "synb0 start", "synthseg", "synb0 end"]);
+  assert.deepEqual(steps.slice(0, 5), ["t1-mask", "t1-n4", "t1-denoise", "t1-segment", "dwi-field"]);
+  assert.ok(logs.some((line) => /Synb0-DisCo: T1 to template brain Dice 0\.900; \d+ s, alongside SynthSeg/.test(line)));
+});
+
+test("a Synb0-DisCo failure surfaces at dwi-field, after SynthSeg, and is never left unhandled", async () => {
+  const { inputs, templates, tools } = mockRun({ correction: "synb0" });
+  tools.fieldFromSynb0 = async () => {
+    throw new Error("no model files");
+  };
+  const steps = [];
+  await assert.rejects(runRawPipeline({ inputs, templates, tools, onStep: (id, state) => state === "start" && steps.push(id) }), /no model files/);
+  assert.equal(steps.at(-1), "dwi-field");
+  assert.ok(steps.includes("t1-segment"));
 });
 
 test("runRawPipeline uses one readout time for the field and for eddy's acqp: 0.05 s without the sidecar's", async () => {

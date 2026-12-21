@@ -33,12 +33,12 @@ Use them to compare a browser run with a Node run of `packages/voxnormweb/valida
 
 Both settings can be combined: `?synthsegVoxelSize=1.5&keepIntermediate`.
 
-## Use Synb0-DisCo before its model files are hosted (testing only)
+## Load Synb0-DisCo's model files from another folder (testing only)
 
-Without a reverse image, VoxNorm estimates the distortion field with Synb0-DisCo. The app can too, but its model files (five network folds and three MNI images, about 400 MB) are not hosted yet: upstream has to decide first whether it may redistribute weights trained on HCP and BLSA data. To test the route, serve a folder that holds the eight files that `vendor/webapps/models/sdc-synb0.manifest.json` lists, with CORS allowed, and add its address to the page address:
+Without a reverse image, the app downloads Synb0-DisCo's model files (five network folds and three MNI images, about 400 MB) from neurodesk's Hugging Face dataset. To use a local copy instead, for example offline or in a test, serve a folder that holds the eight files that `vendor/webapps/models/sdc-synb0.manifest.json` lists, with CORS allowed, and add its address to the page address:
 
 ```text
 https://cobralab.github.io/VoxNormWeb/?synb0Models=http://127.0.0.1:8000/
 ```
 
-`node apps/voxnormweb/e2e/serve-store.mjs <folder> 8000` serves a folder this way. The app checks each file's size and SHA-256 and keeps it in the browser's cache. **Synb0-DisCo (T1, no reverse image)** then becomes the default correction for a session without a reverse image. Without the parameter, that choice is greyed out and the app uses SyN-SDC.
+`node apps/voxnormweb/e2e/serve-store.mjs <folder> 8000` serves a folder this way. The app checks each file's size and SHA-256 against the pins, wherever the files come from, and keeps them in the browser's cache.

@@ -82,23 +82,18 @@ export function acquisitionFromSidecar(sidecar: Record<string, unknown> | null):
   return { direction, totalReadoutTime };
 }
 
-/**
- * The correction to use: a reverse-PE image gives B-spline PE-polar; otherwise Synb0-DisCo with the T1,
- * as VoxNorm, when its model files can be fetched (`synb0`), else SyN-SDC with the T1.
- */
-export function defaultCorrection(files: RawFiles, { synb0 = false }: { synb0?: boolean } = {}): Correction {
-  if (files.reverse) return "reverse";
-  return synb0 ? "synb0" : "syn";
+/** The correction to use: a reverse-PE image gives B-spline PE-polar; otherwise Synb0-DisCo with the T1, as VoxNorm. */
+export function defaultCorrection(files: RawFiles): Correction {
+  return files.reverse ? "reverse" : "synb0";
 }
 
 /** What is still missing before a raw run can start, as short phrases; empty when ready. */
-export function missingForRun(files: RawFiles, { direction, correction, synb0 = false }: { direction: string; correction: Correction; synb0?: boolean }): string[] {
+export function missingForRun(files: RawFiles, { direction, correction }: { direction: string; correction: Correction }): string[] {
   const missing: string[] = [];
   if (!files.t1) missing.push("a T1-weighted image (*_T1w.nii.gz)");
   if (!files.dwi) missing.push("the DWI series with its .bval and .bvec");
   else if (!files.bvec) missing.push(`${files.dwi.name}'s .bvec`);
   if (!(PE_DIRECTIONS as readonly string[]).includes(direction)) missing.push("the phase-encoding direction");
   if (correction === "reverse" && !files.reverse) missing.push("the reverse phase-encoding image (or choose another correction)");
-  if (correction === "synb0" && !synb0) missing.push("Synb0-DisCo's model files, which are not hosted yet (choose SyN-SDC)");
   return missing;
 }

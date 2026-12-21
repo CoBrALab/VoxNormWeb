@@ -54,7 +54,7 @@ import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RA
 import { cachingFetch, clearModelCache, pruneOldCaches } from "./model-store/persistent-cache.ts";
 import { createZViewer } from "./viewer.ts";
 import { acquisitionFromSidecar, addRawFiles, defaultCorrection, missingForRun, sortRawFiles, type Correction, type RawFiles } from "./raw/inputs.ts";
-import { loadTemplates, runNativeWorker, runRawWorker, synb0Models, type NativeInputs } from "./raw/pipeline.ts";
+import { loadTemplates, runNativeWorker, runRawWorker, type NativeInputs } from "./raw/pipeline.ts";
 import examples from "../examples.json";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1029,15 +1029,7 @@ let rawReadout: number | null = null;
 const rawSettings = () => ({
   direction: ($("peDirection") as HTMLSelectElement).value,
   correction: ($("correction") as HTMLSelectElement).value as Correction,
-  synb0: synb0Available,
 });
-/** Whether Synb0-DisCo's model files have a folder to come from (synb0-assets.ts); its option is off otherwise. */
-const synb0Available = synb0Models() !== null;
-{
-  const option = $("correction").querySelector('option[value="synb0"]') as HTMLOptionElement;
-  option.disabled = !synb0Available;
-  if (!synb0Available) option.textContent += " – model files not hosted yet";
-}
 /** The threads the device reports: the default and the most the Threads box takes. */
 function deviceThreads(): number {
   return Math.max(1, Math.floor(navigator.hardwareConcurrency || 1));
@@ -1091,7 +1083,7 @@ async function loadRaw(files: File[]) {
     rawReadout = totalReadoutTime;
     if (direction !== null) ($("peDirection") as HTMLSelectElement).value = direction;
   }
-  if (sorted.dwi !== rawFiles?.dwi || sorted.reverse !== rawFiles?.reverse) ($("correction") as HTMLSelectElement).value = defaultCorrection(sorted, { synb0: synb0Available });
+  if (sorted.dwi !== rawFiles?.dwi || sorted.reverse !== rawFiles?.reverse) ($("correction") as HTMLSelectElement).value = defaultCorrection(sorted);
   // A new T1 or series is a new subject: earlier z-maps no longer belong to it.
   const newSubject = sorted.t1 !== rawFiles?.t1 || sorted.dwi !== rawFiles?.dwi;
   rawPicked = all;

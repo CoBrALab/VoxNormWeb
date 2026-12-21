@@ -81,8 +81,8 @@ Files are added to the ones already given. A file with the name of one already g
 | Choice | When the app chooses it | Method |
 |---|---|---|
 | `reverse`: B-spline PE-polar | a reverse image is given | the field from the series' first b0 and the reverse image's b0 |
-| `synb0`: Synb0-DisCo | no reverse image, and the model files can be fetched (`?synb0Models=<folder URL>` until they are hosted) | a synthetic undistorted b0 from the T1 and the series' first b0, then B-spline PE-polar between that b0 and the synthetic one |
-| `syn`: SyN-SDC | no reverse image, and no Synb0-DisCo model files | the field from a registration of the mean b0 to the T1 |
+| `synb0`: Synb0-DisCo | no reverse image | a synthetic undistorted b0 from the T1 and the series' first b0, then B-spline PE-polar between that b0 and the synthetic one |
+| `syn`: SyN-SDC | never; chosen by hand | the field from a registration of the mean b0 to the T1 |
 | `none` | never; chosen by hand | no field |
 
 ### Threads
