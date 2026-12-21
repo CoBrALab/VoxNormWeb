@@ -1,5 +1,6 @@
 // How the raw pipeline spends the user's thread budget (Advanced settings → Threads). The steps
-// run one after another, so each tool may use the whole budget, within its own limits:
+// run one after another, so each tool may use the whole budget, within its own limits. The one
+// exception, Synb0-DisCo, runs alongside SynthSeg, which is on the GPU (WebGPU), not these threads:
 //   SynthStrip   ONNX Runtime's WebAssembly threads, which Synb0-DisCo's five network folds then share
 //                (ONNX Runtime fixes its thread count when it first starts)
 //   shoreline    rayon threads, at most shoreline's MAX_THREADS (its gain flattens beyond 8)

@@ -36,6 +36,7 @@ The e2e command builds the app first. With `NEURODESK_E2E_PREBUILT=1`, it uses `
 | File | Checks | Needs |
 |---|---|---|
 | `config.test.js` | the app's configuration and display rules | nothing |
+| `synb0-assets.test.js` | the Synb0-DisCo files the browser fetches: sizes and SHA-256 against the vendored `models/sdc-synb0.manifest.json`, the hosted folder, and `?synb0Models` | the vendored manifest (at the repository's root upstream) |
 | `raw-inputs.test.js` | how raw files are sorted and what is still needed | nothing |
 | `threads.test.js`, `denoise-slabs.test.js` | the thread plan; that slab denoising gives the one-thread result | nothing |
 | `persistent-cache.test.js` | which store URLs are cached | nothing |
@@ -66,11 +67,13 @@ The e2e command builds the app first. With `NEURODESK_E2E_PREBUILT=1`, it uses `
 | `VOXNORMWEB_RAW_THREADS` | `raw.spec.js` | fills **Threads**; empty for the default |
 | `VOXNORMWEB_RAW_SYNTHSEG_VOXEL` | `raw.spec.js` | SynthSeg's voxel size, for software WebGPU (`1.5`); see [testing settings](../how-to/set-threads-and-testing-settings.md) |
 | `VOXNORMWEB_RAW_KEEP` | `raw.spec.js` | `1`: also save `raw_intermediate.zip` |
+| `VOXNORMWEB_RAW_CORRECTION` | `raw.spec.js` | a susceptibility correction to choose in place of the one the files give (`reverse`, `synb0`, `syn`, `none`), e.g. `synb0` on a session with a reverse image |
+| `VOXNORMWEB_SYNB0_MODELS` | `raw.spec.js` | a folder holding Synb0-DisCo's model files, served locally and passed as `?synb0Models` in place of the hosted folder |
 | `VOXNORMWEB_MODEL_CACHE` | `raw.spec.js` | without internet: a folder holding the pinned Hugging Face files (SynthStrip, SynthSeg) at their URL paths, served from there |
 | `NEURODESK_E2E_PREBUILT` | Playwright config | `1`: test the existing `dist/` without building |
 | `TMPDIR` | Playwright | leave at the system default: downloads in the synthetic specs fail when it points to some network file systems |
 
-The raw-pipeline validation scripts have their own variables (`VOXNORM`, `NM_PYTHON`, `NM_UKB_TEMPLATES`, `THREADS`, `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR`, `SDC_REGISTRATION`, `SYNTHSEG_MODE`, `SYNTHSEG_MAX_VOXELS`): see [`validation/raw-pipeline/README.md`](../../packages/voxnormweb/validation/raw-pipeline/README.md#environment).
+The raw-pipeline validation scripts have their own variables (`VOXNORM`, `NM_PYTHON`, `NM_UKB_TEMPLATES`, `THREADS`, `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR`, `SYNB0_DIR`, `SDC_REGISTRATION`, `SYNTHSEG_MODE`, `SYNTHSEG_MAX_VOXELS`): see [`validation/raw-pipeline/README.md`](../../packages/voxnormweb/validation/raw-pipeline/README.md#environment).
 
 Variables from before the renames (`NORMATIVE_*`, `NM_PIPELINE`) make the tests stop with a message that names the new variable.
 

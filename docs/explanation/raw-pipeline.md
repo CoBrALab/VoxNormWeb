@@ -16,8 +16,7 @@ flowchart TD
   den --> norm[t1_norm<br/>scale 0 to 100]
   DWI[DWI series] --> field[Susceptibility field<br/>B-spline PE-polar, Synb0-DisCo or SyN-SDC]
   REV[Reverse PE image] -.-> field
-  reorient -.->|Synb0-DisCo| field
-  den -.->|SyN-SDC| field
+  den -.->|Synb0-DisCo or SyN-SDC| field
   field --> eddy[Eddy currents and motion<br/>shoreline]
   DWI --> eddy
   eddy --> fits[DTI and NODDI fits<br/>niimath dtifit, AMICO]
@@ -106,7 +105,7 @@ The z-maps are resampled with a 4th-order B-spline, and the scored region with n
 
 ## Threads
 
-The steps run one after another, so each tool gets the whole thread budget within its own limit ([`threads.js`](../../apps/voxnormweb/src/raw/threads.js)). The WebAssembly tools use shared memory, which needs a cross-origin isolated page. The pinned ITK-Wasm toolchain has no threads, so DenoiseImage is parallel by slabs instead. The limits are in [Inputs and outputs](../reference/inputs-outputs.md#threads).
+The steps run one after another, so each tool gets the whole thread budget within its own limit. The one exception is Synb0-DisCo, which starts after the T1 denoising and runs alongside SynthSeg: in the browser SynthSeg is on the GPU, so the two do not share CPU threads. In the Node validation tools SynthSeg is on the CPU, so it waits for Synb0-DisCo ([`threads.js`](../../apps/voxnormweb/src/raw/threads.js)). The WebAssembly tools use shared memory, which needs a cross-origin isolated page. The pinned ITK-Wasm toolchain has no threads, so DenoiseImage is parallel by slabs instead. The limits are in [Inputs and outputs](../reference/inputs-outputs.md#threads).
 
 ## Related
 

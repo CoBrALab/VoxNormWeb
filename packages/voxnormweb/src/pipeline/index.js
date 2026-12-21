@@ -6,7 +6,7 @@
 //   - susceptibility field from B-spline PE-polar (reverse-PE b0; a clean-room estimator of topup's
 //     model, Andersson et al. 2003), not topup; without a reverse-PE b0, from Synb0-DisCo's network
 //     with neurodesk tools around it and B-spline PE-polar in place of topup (neurodesk/webapps#1236),
-//     or from SyN-SDC (T1);
+//     given the N4-corrected, denoised T1 rather than the T1 as acquired (ADR-0004), or from SyN-SDC (T1);
 //   - in the browser, SynthSeg on a brain-sized crop (cropForSynthseg; CSF r 0.993–0.999 with mri_synthseg);
 //     tools may also run SynthSeg at a coarser voxel size (synthsegVoxelSizeMm, for testing on devices
 //     with small GPU buffers), which does not reproduce a01's tissue maps;
@@ -21,6 +21,7 @@ import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, v
 
 export { readVolume, withData, writeNifti } from "./volume.js";
 export { nativeOutputs } from "./native.js";
+export { fieldFromSynb0 as runSynb0, synb0ProgressLine } from "./synb0.js";
 
 /**
  * The steps in order, with weights for one overall progress fraction: about a tenth of each
@@ -119,7 +120,19 @@ export async function nmDenoise(volume, mask, denoise) {
  *   native: { t1, t1Mask, affine, warpInverse }, what nativeOutputs (native.js) takes the z-maps
  *   back to the T1 with, intermediate: named volumes and texts for QC and validation, plan, timings }
  */
-export async function runRawPipeline({ inputs, templates, tools, onStep = () => {}, onLog = () => {}, signal }) {
+export async function runRawPipeline(options) {
+  // Synb0-DisCo runs in the background alongside SynthSeg: when a step fails or the run is
+  // cancelled before dwi-field awaits it, this stops it too.
+  const background = new AbortController();
+  try {
+    return await rawPipeline({ ...options, background });
+  } catch (error) {
+    background.abort(error);
+    throw error;
+  }
+}
+
+async function rawPipeline({ inputs, templates, tools, onStep = () => {}, onLog = () => {}, signal, background }) {
   const timings = {};
   const intermediate = {};
   const step = async (id, work) => {
@@ -170,14 +183,22 @@ export async function runRawPipeline({ inputs, templates, tools, onStep = () => 
   // no-CSF mask, as the template brain it registers to) and skip their N4. Against VoxNorm's topup route
   // this matches the T1 as given (#45: z r +0.001, 8-9 of 12 sessions higher) in 73 s, not 126 s. It starts
   // now and runs alongside SynthSeg (on the GPU in the browser); the dwi-field step waits for it, and its
-  // failure surfaces there. Its topup step is B-spline PE-polar with the synthetic b0 as an undistorted
+  // failure surfaces there, named as Synb0-DisCo's; a failure or cancel before then stops it
+  // (runRawPipeline). Its topup step is B-spline PE-polar with the synthetic b0 as an undistorted
   // target (readout 0).
   let synb0 = null;
   if (inputs.correction === "synb0") {
     const started = performance.now();
+    const synb0Signal = signal ? AbortSignal.any([signal, background.signal]) : background.signal;
     synb0 = tools
-      .fieldFromSynb0({ b0: f32(b0), t1: f32(t1Denoised), phaseEncodingDirection: pe, totalReadoutTime: readout })
-      .then((out) => ({ ...out, seconds: (performance.now() - started) / 1000 }));
+      .fieldFromSynb0({ b0: f32(b0), t1: f32(t1Denoised), phaseEncodingDirection: pe, totalReadoutTime: readout, signal: synb0Signal })
+      .then(
+        (out) => ({ ...out, seconds: (performance.now() - started) / 1000 }),
+        (error) => {
+          if (synb0Signal.aborted) throw error;
+          throw new Error(`Synb0-DisCo: ${error?.message ?? error}`, { cause: error });
+        },
+      );
     synb0.catch(() => {}); // handled when dwi-field awaits it
   }
   const t1Norm = normalizeT1(t1Denoised, t1Mask);

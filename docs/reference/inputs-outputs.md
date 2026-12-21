@@ -98,7 +98,7 @@ Files are added to the ones already given. A file with the name of one already g
 | Synb0-DisCo's five network folds (ONNX Runtime, one after another) | SynthStrip's threads |
 | shoreline | the budget, at most 8 |
 | greedy (registrations, Synb0-DisCo's and SyN-SDC's registrations, the native view) | the budget, at most 8; 1 runs the single-threaded build |
-| N4, BET, the DTI fit, Synb0-DisCo's N4, SyN-SDC's N4, field fit and unwarp | 1 |
+| N4, BET, the DTI fit, SyN-SDC's N4, field fit and unwarp | 1 |
 | MindGrab (Synb0-DisCo's T1 mask, SyN-SDC's EPI mask) | its own pool |
 
 Every tool but the NODDI workers needs a cross-origin isolated page. Without isolation, preprocessing does not start.

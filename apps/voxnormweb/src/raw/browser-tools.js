@@ -32,7 +32,7 @@ import * as greedyModule from "@neurodesk/greedy";
 import { createGreedyRunner } from "@neurodesk/voxnormweb/pipeline/greedy-runner";
 import { a01N4Arguments, SYNTHSEG_OPTIONS } from "@neurodesk/voxnormweb/pipeline/settings";
 import { SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "@neurodesk/voxnormweb/pipeline/t1";
-import { readVolume, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
+import { readVolume, runSynb0, withoutElapsed, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { describePlan, threadPlan } from "./threads.js";
 import { denoiseInSlabs } from "./denoise-slabs.js";
 import { SYNB0_ASSETS } from "./synb0-assets.ts";
@@ -234,16 +234,16 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
     // - the five folds: ONNX Runtime Web's WebAssembly backend in this worker, one session at a time, on
     //   the threads SynthStrip set (ONNX Runtime fixes its thread count when it first starts).
     // The files are fetched once, checked against their SHA-256 and kept in the browser's cache.
-    async fieldFromSynb0({ b0, t1, phaseEncodingDirection, totalReadoutTime }) {
+    async fieldFromSynb0({ b0, t1, phaseEncodingDirection, totalReadoutTime, signal }) {
       const assets = {};
       for (const [name, integrity] of Object.entries(SYNB0_ASSETS)) {
+        signal?.throwIfAborted();
         onProgress(`Synb0-DisCo: loading ${name}`);
         assets[name] = new Uint8Array(await fetchModel({ url: new URL(name, urls.synb0Models).href, integrity }));
       }
       ort.env.wasm.wasmPaths = { wasm: ortWasm, mjs: ortModule };
       const runtime = {
         mindgrab: async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask,
-        n4T1: async (image) => image, // the T1 is already bias-corrected (pipeline index.js)
         greedy: createGreedyRunner(greedyModule, greedy),
         async pepolar({ image, acqparams, options }, { onLog: log } = {}) {
           pepolar ??= await loadPepolar({ threadsUrl: urls.pepolarThreads, singleUrl: urls.pepolarSingle, threads: plan.pepolar });
@@ -260,17 +260,7 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
         },
         gzip,
       };
-      const result = await correctSynb0({
-        dwi: b0, bval: "0\n", bvec: "0\n0\n0\n", sidecar: null, fileName: "dwi.nii", t1w: t1,
-        phaseEncodingDirection, totalReadoutTime, assets, runtime,
-        onProgress: ({ stage, done, total, line }) => {
-          const level = line && /^level (\d+)\/(\d+)/.exec(line);
-          if (level) onProgress(`Synb0-DisCo: field, level ${level[1]} of ${level[2]}`);
-          else if (!line) onProgress(`Synb0-DisCo: ${stage}${total ? ` ${done + (stage === "network" ? 1 : 0)} of ${total}` : ""}`);
-        },
-      });
-      const read = async (name) => (await readVolume(result.files[result.names[name]])).data;
-      return { field: await read("field"), synthetic: await read("synthetic"), registrationDice: result.qc.registrationDice, warning: result.qc.warning };
+      return runSynb0(correctSynb0, { b0, t1, phaseEncodingDirection, totalReadoutTime, assets, runtime, signal, onProgress });
     },
     async shoreline({ files, args }) {
       shoreline ??= await loadShoreline({ threadsUrl: urls.shorelineThreads, singleUrl: urls.shorelineSingle, threads: plan.shoreline });

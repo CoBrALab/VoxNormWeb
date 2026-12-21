@@ -1,6 +1,6 @@
 diff --git a/.changeset/voxnormweb.md b/.changeset/voxnormweb.md
 new file mode 100644
-index 000000000..ad8bd4278
+index 000000000..63ad52a55
 --- /dev/null
 +++ b/.changeset/voxnormweb.md
 @@ -0,0 +1,8 @@
@@ -9,7 +9,7 @@ index 000000000..ad8bd4278
 +"@neurodesk/voxnormweb": minor
 +---
 +
-+New app: VoxNormWeb scores one person's DTI and NODDI maps (FA, MD, ICVF, ISOVF, OD) against voxelwise normative models of the UK Biobank population and writes a z-score map for each, entirely in the browser. It starts from raw data (DWI with gradients and a T1, optionally a reverse phase-encoding image), preprocessed in the browser as VoxNorm does: SynthStrip, N4, denoising and SynthSeg; B-spline PE-polar or SyN-SDC; shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. Or it starts from maps already on the template grid. It reads PCNtoolkit warped Bayesian linear regression models from an nmzarr (format 0.3) model store chosen by URL or local folder; their covariates are age and the person's CSF and white-matter probabilities. It checks that each map sits on the UK Biobank 2 mm template grid and scores with a float64 CPU kernel, as VoxNorm's apply mode scores a site it has never seen, so site effects are not removed. Outputs are NIfTI z-score images on the input grid, with a mask of the covariates clamped to the training range. The viewer can draw a z-map over an optional T1 or FLAIR background, with opacity rising with |z|.
++New app: VoxNormWeb scores one person's DTI and NODDI maps (FA, MD, ICVF, ISOVF, OD) against voxelwise normative models of the UK Biobank population and writes a z-score map for each, entirely in the browser. It starts from raw data (DWI with gradients and a T1, optionally a reverse phase-encoding image), preprocessed in the browser as VoxNorm does: SynthStrip, N4, denoising and SynthSeg; B-spline PE-polar, Synb0-DisCo or SyN-SDC; shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. Or it starts from maps already on the template grid. It reads PCNtoolkit warped Bayesian linear regression models from an nmzarr (format 0.3) model store chosen by URL or local folder; their covariates are age and the person's CSF and white-matter probabilities. It checks that each map sits on the UK Biobank 2 mm template grid and scores with a float64 CPU kernel, as VoxNorm's apply mode scores a site it has never seen, so site effects are not removed. Outputs are NIfTI z-score images on the input grid, with a mask of the covariates clamped to the training range. The viewer can draw a z-map over an optional T1 or FLAIR background, with opacity rising with |z|.
 +
 +`@neurodesk/voxnormweb` holds the store reader, the float64 kernel and the image I/O the app scores with, and a command line that runs them on a local model store folder: `voxnormweb --store STORE --age 72 --sex female --prob-csf probCSF.nii.gz --prob-wm probWM.nii.gz FA.nii.gz MD.nii.gz` writes the same files as the app, and `voxnormweb self-check` scores a generated store. It has no release yet; one follows the public model store.
 diff --git a/docs/architecture/offline-executables.md b/docs/architecture/offline-executables.md
@@ -25,26 +25,27 @@ index 1adc39dbb..d5e273f0e 100644
  | `dicomview` | No default batch equivalent | Interactive DICOM browsing. Its batch steps already ship as command lines: dcm2niix for conversion and dicompare for protocol summaries and checks. |
  | `pipeline-builder` | No default batch equivalent | Writes NeuroFlow workflows rather than processing images. `neuroflow-mcp` validates and runs exported workflows from the command line. |
 diff --git a/registry/app-information.yml b/registry/app-information.yml
-index 81203433f..220d72d8a 100644
+index 81203433f..3cd3394a4 100644
 --- a/registry/app-information.yml
 +++ b/registry/app-information.yml
-@@ -8080,3 +8080,115 @@ apps:
+@@ -8080,3 +8080,125 @@ apps:
          title: NiiVue
          reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
          url: https://github.com/niivue/niivue
 +  voxnormweb:
 +    about:
-+      - "A normative model describes how a brain measure varies across a healthy population. This app scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a z-score map for each. It starts either from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image) or from maps already registered to the UK Biobank 2 mm template with the person's SynthSeg CSF and white-matter probability maps. From raw data it follows VoxNorm's preprocessing: SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with B-spline PE-polar (reverse phase encoding) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
++      - "A normative model describes how a brain measure varies across a healthy population. This app scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a z-score map for each. It starts either from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image) or from maps already registered to the UK Biobank 2 mm template with the person's SynthSeg CSF and white-matter probability maps. From raw data it follows VoxNorm's preprocessing: SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with B-spline PE-polar (reverse phase encoding), otherwise with Synb0-DisCo (a synthetic undistorted b0 from the T1, then B-spline PE-polar) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
 +    packages:
 +      - { name: zarrita, url: https://github.com/manzt/zarrita.js, role: model store reader (Zarr v3) }
 +      - { name: fflate, url: https://github.com/101arrowz/fflate, role: NIfTI compression }
-+      - { name: ONNX Runtime Web, url: https://onnxruntime.ai, role: SynthStrip and SynthSeg inference }
++      - { name: ONNX Runtime Web, url: https://onnxruntime.ai, role: "SynthStrip, SynthSeg and Synb0-DisCo inference" }
 +      - { name: SynthStrip (ONNX), url: https://github.com/freesurfer/freesurfer/tree/dev/mri_synthstrip, role: T1 brain mask }
 +      - { name: SynthSeg 2.0 (ONNX, WebGPU), url: https://github.com/BBillot/SynthSeg, role: tissue probabilities }
 +      - { name: ANTs N4 and DenoiseImage (WebAssembly), url: https://github.com/ANTsX/ANTs, role: T1 bias correction and denoising }
 +      - { name: dwi-pepolar (Rust and WebAssembly, clean-room), url: https://github.com/neurodesk/webapps/tree/main/exes/dwi/pepolar, role: "B-spline PE-polar: susceptibility field from a reverse phase-encoding image (Andersson et al. 2003)" }
++      - { name: Synb0-DisCo v3.1 (network weights in ONNX), url: https://github.com/MASILab/Synb0-DISCO, role: "synthetic undistorted b0 from the T1, without a reverse phase-encoding image" }
 +      - { name: sdcflows 2.17.1 SyN-SDC (JavaScript and WebAssembly port), url: https://github.com/nipreps/sdcflows, role: susceptibility correction from the T1, with greedy registration (no distortion prior) }
-+      - { name: MindGrab (brainchop), url: https://github.com/neuroneural/brainchop, role: EPI brain mask for SyN-SDC }
++      - { name: MindGrab (brainchop), url: https://github.com/neuroneural/brainchop, role: "EPI brain mask for SyN-SDC, T1 brain mask for Synb0-DisCo" }
 +      - { name: shoreline (Rust and WebAssembly), url: https://github.com/PennLINC/qsiprep, role: eddy-current and motion correction }
 +      - { name: BET (WebAssembly), url: https://github.com/Bostrix/FSL-BET2, role: DWI brain mask }
 +      - { name: niimath (WebAssembly), url: https://github.com/rordenlab/niimath, role: DTI fit }
@@ -101,6 +102,15 @@ index 81203433f..220d72d8a 100644
 +        reference: "Wang S, Peterson DJ, Gatenby JC, Li W, Grabowski TJ, Madhyastha TM. Evaluation of field map and nonlinear registration methods for correction of susceptibility artifacts in diffusion MRI. Frontiers in Neuroinformatics. 2017;11:17."
 +        doi: 10.3389/fninf.2017.00017
 +      - group: Distortion correction
++        title: "Synb0-DisCo"
++        reference: "Schilling KG, Blaber J, Huo Y, et al. Synthesized b0 for diffusion distortion correction (Synb0-DisCo). Magnetic Resonance Imaging. 2019;64:62\u201370."
++        doi: 10.1016/j.mri.2019.05.008
++        code: https://github.com/MASILab/Synb0-DISCO
++      - group: Distortion correction
++        title: "Synb0-DisCo without reverse phase-encoding scans"
++        reference: "Schilling KG, Blaber J, Hansen C, et al. Distortion correction of diffusion weighted MRI without reverse phase-encoding scans or field-maps. PLoS ONE. 2020;15(7):e0236418."
++        doi: 10.1371/journal.pone.0236418
++      - group: Distortion correction
 +        title: "MindGrab"
 +        reference: "Fani A, Doan M, Le I, et al. MindGrab for BrainChop: fast and accurate skull stripping for command line and browser. arXiv. 2025."
 +        url: https://arxiv.org/abs/2506.11860
@@ -145,7 +155,7 @@ index 81203433f..220d72d8a 100644
 +        reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
 +        url: https://github.com/niivue/niivue
 diff --git a/registry/apps.yml b/registry/apps.yml
-index c229bc9dd..955c7303f 100644
+index c229bc9dd..3bf5fa500 100644
 --- a/registry/apps.yml
 +++ b/registry/apps.yml
 @@ -7366,3 +7366,28 @@ apps:
@@ -158,7 +168,7 @@ index c229bc9dd..955c7303f 100644
 +    title: VoxNormWeb
 +    description: Normative DTI and NODDI z-maps, from raw DWI and T1.
 +    categories: [diffusion-imaging]
-+    keywords: [normative model, z-score, DTI, NODDI, diffusion, UK Biobank, PCNtoolkit, Zarr, SynthSeg, B-spline PE-polar, SyN-SDC, shoreline, Greedy]
++    keywords: [normative model, z-score, DTI, NODDI, diffusion, UK Biobank, PCNtoolkit, Zarr, SynthSeg, B-spline PE-polar, Synb0-DisCo, SyN-SDC, shoreline, Greedy]
 +    anatomy: [brain]
 +    modalities: [mri]
 +    inputs: [nifti]
@@ -178,25 +188,33 @@ index c229bc9dd..955c7303f 100644
 +      browser_test: true
 +      release: false
 diff --git a/registry/offline-assets.lock.json b/registry/offline-assets.lock.json
-index 4fc59640e..d84c91b5c 100644
+index 4fc59640e..9de6ac82f 100644
 --- a/registry/offline-assets.lock.json
 +++ b/registry/offline-assets.lock.json
-@@ -12383,6 +12383,10 @@
+@@ -12383,6 +12383,18 @@
      "omop-synthetic-gen": [
        "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/e3559cf6a86995ad5fa0f5bc2388eb101f092a4d/omop/clinical-examples-v6/mimic_iv_demo_omop_v09.zip",
        "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/8bdba903904a33857a4efd3499be2cc12e12be35/omop/eunomia-v1/GiBleed_5.3.zip"
 +    ],
 +    "voxnormweb": [
 +      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/9b298dcfacc708cce6d79a6b6aa161a8acaefcf9/synthstrip/models/synthstrip-nocsf-browser.onnx",
-+      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/356a4adbce52cf9052d61ef90b14ba263e7c25e9/synthseg/models/synthseg-2.0.onnx"
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/356a4adbce52cf9052d61ef90b14ba263e7c25e9/synthseg/models/synthseg-2.0.onnx",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold1.onnx",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold2.onnx",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold3.onnx",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold4.onnx",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold5.onnx",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/mni_icbm152_t1_tal_nlin_asym_09c_mask.nii.gz",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/mni_icbm152_t1_tal_nlin_asym_09c_2_5.nii.gz",
++      "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/mni_icbm152_t1_tal_nlin_asym_09c_mask_2_5.nii.gz"
      ]
    }
  }
 diff --git a/registry/offline-assets.sources.json b/registry/offline-assets.sources.json
-index a95121103..a9a019bfa 100644
+index a95121103..c0f6131cf 100644
 --- a/registry/offline-assets.sources.json
 +++ b/registry/offline-assets.sources.json
-@@ -15515,6 +15515,22 @@
+@@ -15515,6 +15515,78 @@
          "bytes": 6861852,
          "kind": "example"
        }
@@ -215,6 +233,62 @@ index a95121103..a9a019bfa 100644
 +        "bytes": 52983030,
 +        "kind": "model",
 +        "license": "Apache-2.0"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold1.onnx",
++        "sha256": "4b9821cc6cf34fe8f27a15b60e6e4d1c17a4131b0b5f04631ef6d7a251c8ef07",
++        "bytes": 77358051,
++        "kind": "model",
++        "license": "NOASSERTION"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold2.onnx",
++        "sha256": "775a761bf017ed2eefb3d3ea354052f1f16e25a76de535f2461796811e0bcdbe",
++        "bytes": 77358051,
++        "kind": "model",
++        "license": "NOASSERTION"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold3.onnx",
++        "sha256": "820f546139286f89445c065850e9c792ab43a7e22b17905315e8cafba2da9194",
++        "bytes": 77358051,
++        "kind": "model",
++        "license": "NOASSERTION"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold4.onnx",
++        "sha256": "51f0fa894e45feba505b5a3d9e1bbc258968b912f873670f2663f1e9142ee956",
++        "bytes": 77358051,
++        "kind": "model",
++        "license": "NOASSERTION"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/fold5.onnx",
++        "sha256": "d2bef27be97ca77905a87c07b5ad8b7252e677b0f9ab81119bf195f07fe02bc4",
++        "bytes": 77358051,
++        "kind": "model",
++        "license": "NOASSERTION"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/mni_icbm152_t1_tal_nlin_asym_09c_mask.nii.gz",
++        "sha256": "bfdceba18ba0a7d72eab955253f42502736c1e0abdc04dfa0a04aac3fac6cbf8",
++        "bytes": 6277876,
++        "kind": "model",
++        "license": "LicenseRef-MNI-ICBM152"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/mni_icbm152_t1_tal_nlin_asym_09c_2_5.nii.gz",
++        "sha256": "2b42cad99220f6f37528e3b2906b4a1b6f4e87532c570d656b166d4913858453",
++        "bytes": 1926444,
++        "kind": "model",
++        "license": "LicenseRef-MNI-ICBM152"
++      },
++      {
++        "url": "https://huggingface.co/datasets/neurodeskorg/webapps/resolve/0ab0b8bdf1ba425681911215fe7c5502ace4a081/sdc/synb0-disco/models/mni_icbm152_t1_tal_nlin_asym_09c_mask_2_5.nii.gz",
++        "sha256": "4ab74a441331706ecc923ab412da2b8bf1da5ecc118eb3e19e5530bf18d4a54f",
++        "bytes": 709140,
++        "kind": "model",
++        "license": "LicenseRef-MNI-ICBM152"
 +      }
      ]
    },
@@ -266,14 +340,14 @@ index 781576d32..8976e84b3 100644
  
  // With `cpu`, only the app's CPU subset; for an app without one, nothing.
 diff --git a/test/app-information.test.mjs b/test/app-information.test.mjs
-index 550690f07..f3ab8b36b 100644
+index 550690f07..a5d5ad433 100644
 --- a/test/app-information.test.mjs
 +++ b/test/app-information.test.mjs
 @@ -214,6 +214,7 @@ const REQUIRED_METHODS = {
    edgereg: ['afni.nimh.nih.gov', '10.1016/j.jneumeth.2016.03.001', 'github.com/niivue/niivue'],
    ants: ['10.1038/s41598-021-87564-6', '10.1016/j.neuroimage.2010.09.025', '10.1016/j.neuroimage.2026.122074', '10.1016/j.jneumeth.2016.03.001'],
    'carotid-flow': ['10.5281/zenodo.18712355', '10.1177/00359157740676P113', '10.1016/j.jneumeth.2016.03.001', 'github.com/niivue/niivue'],
-+  voxnormweb: ['10.1016/j.neuroimage.2021.118715', '10.1038/s41596-022-00696-5', '10.1093/biomet/asp053', '10.1016/j.neuroimage.2012.03.072', '10.1038/nn.4393', '10.1016/j.neuroimage.2017.10.034', '10.1016/j.media.2023.102789', '10.1016/j.neuroimage.2022.119474', '10.1109/TMI.2010.2046908', '10.1002/jmri.22003', '10.1016/S1053-8119(03)00336-7', '10.1109/79.799930', '10.3389/fninf.2017.00017', '10.1038/s41592-021-01185-5', '10.1016/j.neuroimage.2014.10.026', 'sites.google.com/view/greedyreg', 'arxiv.org/abs/2506.11860', '10.1002/hbm.10062', '10.1016/S0006-3495(94)80775-1', '10.52294/001c.94384', 'github.com/niivue/niivue'],
++  voxnormweb: ['10.1016/j.neuroimage.2021.118715', '10.1038/s41596-022-00696-5', '10.1093/biomet/asp053', '10.1016/j.neuroimage.2012.03.072', '10.1038/nn.4393', '10.1016/j.neuroimage.2017.10.034', '10.1016/j.media.2023.102789', '10.1016/j.neuroimage.2022.119474', '10.1109/TMI.2010.2046908', '10.1002/jmri.22003', '10.1016/S1053-8119(03)00336-7', '10.1109/79.799930', '10.3389/fninf.2017.00017', '10.1016/j.mri.2019.05.008', '10.1371/journal.pone.0236418', '10.1038/s41592-021-01185-5', '10.1016/j.neuroimage.2014.10.026', 'sites.google.com/view/greedyreg', 'arxiv.org/abs/2506.11860', '10.1002/hbm.10062', '10.1016/S0006-3495(94)80775-1', '10.52294/001c.94384', 'github.com/niivue/niivue'],
    vesselcharter: ['10.1006/cgip.1994.1042', '10.4086/toc.2012.v008a019', '10.1145/218380.218473', '10.1109/TMI.2003.816964', '10.1073/pnas.12.3.207', '10.52294/001c.123217', '10.7554/eLife.71186', '10.1016/j.crmeth.2022.100189', '10.7717/peerj.4312', 'github.com/niivue/niivue'],
    disconnectome: ['10.1038/s41467-022-32595-4', 'github.com/neurolabusc/nii2tvx', 'github.com/niivue/niivue'],
    lcmodel: ['10.1002/mrm.1910300604', '10.1007/s10334-004-0037-9', '10.1002/nbm.895', '10.1002/nbm.1128', '10.1088/0957-0233/20/10/104035', '10.1002/mrm.28941', '10.1002/mrm.26873', '10.1002/mrm.1910140104', '10.1016/0022-2364(87)90023-0', '10.1016/0022-2364(92)90254-6', '10.1002/mrm.26091', '10.1002/mrm.25094', '10.1002/mp.12375', '10.1002/(SICI)1099-1492(199810)11:6<266::AID-NBM530>3.0.CO;2-J', '10.1002/nbm.4618', '10.1002/mrm.24391', '10.1002/mrm.20901', '10.1002/jmri.24903', '10.1016/j.jneumeth.2020.108827', '10.1016/j.neuroimage.2026.122074', '10.1002/mrm.29418', '10.1038/jcbfm.2014.233', '10.1002/mrm.30001', '10.1002/nbm.4309', '10.1002/mrm.25568', '10.1002/(SICI)1522-2586(199904)9:4<531::AID-JMRI4>3.0.CO;2-L', '10.1002/mrm.21897', '10.1016/j.neuroimage.2014.11.017', '10.1002/jmri.23817', '10.1002/mrm.21122', '10.1002/mrm.10112', '10.1016/j.jneumeth.2016.03.001'],

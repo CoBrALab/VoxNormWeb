@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, STEPS, withoutElapsed } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, runSynb0, STEPS, synb0ProgressLine, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -492,9 +492,63 @@ test("a Synb0-DisCo failure surfaces at dwi-field, after SynthSeg, and is never 
     throw new Error("no model files");
   };
   const steps = [];
-  await assert.rejects(runRawPipeline({ inputs, templates, tools, onStep: (id, state) => state === "start" && steps.push(id) }), /no model files/);
+  await assert.rejects(runRawPipeline({ inputs, templates, tools, onStep: (id, state) => state === "start" && steps.push(id) }), /^Error: Synb0-DisCo: no model files$/);
   assert.equal(steps.at(-1), "dwi-field");
   assert.ok(steps.includes("t1-segment"));
+});
+
+test("a SynthSeg failure or a cancel while Synb0-DisCo runs stops Synb0-DisCo too", async () => {
+  for (const cancel of [false, true]) {
+    const { inputs, templates, tools } = mockRun({ correction: "synb0" });
+    const controller = new AbortController();
+    let synb0Signal = null;
+    const stopped = new Promise((resolve) => {
+      tools.fieldFromSynb0 = ({ signal }) => {
+        synb0Signal = signal;
+        signal.addEventListener("abort", resolve, { once: true });
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      };
+    });
+    tools.synthseg = async () => {
+      if (!cancel) throw new Error("SynthSeg failed");
+      controller.abort(new DOMException("Cancelled.", "AbortError"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      throw controller.signal.reason;
+    };
+    await assert.rejects(runRawPipeline({ inputs, templates, tools, signal: controller.signal }), cancel ? /Cancelled/ : /SynthSeg failed/);
+    await stopped;
+    assert.ok(synb0Signal.aborted);
+  }
+});
+
+test("synb0ProgressLine: folds by count, B-spline PE-polar's levels, other stages by name", () => {
+  assert.equal(synb0ProgressLine({ stage: "network", done: 0, total: 5 }), "Synb0-DisCo: network, fold 1 of 5");
+  assert.equal(synb0ProgressLine({ stage: "network", done: 4, total: 5 }), "Synb0-DisCo: network, fold 5 of 5");
+  assert.equal(synb0ProgressLine({ stage: "field", done: 0, total: 1 }), "Synb0-DisCo: field");
+  assert.equal(synb0ProgressLine({ stage: "field", line: "level 2/4 iterations 30" }), "Synb0-DisCo: field, level 2 of 4");
+  assert.equal(synb0ProgressLine({ stage: "field", line: "converged" }), null);
+  assert.equal(synb0ProgressLine({ stage: "mask" }), "Synb0-DisCo: mask");
+});
+
+test("runSynb0 skips correctSynb0's N4 and passes the signal and the b0 as a one-volume series", async () => {
+  const b0 = writeNifti(grid([6, 6, 4], RAS, 50));
+  const signal = new AbortController().signal;
+  const lines = [];
+  let seen = null;
+  const correctSynb0 = async (options) => {
+    seen = options;
+    options.onProgress({ stage: "network", done: 1, total: 5 });
+    options.onProgress({ stage: "field", line: "converged" });
+    assert.equal(await options.runtime.n4T1(b0), b0);
+    return { files: { f: b0, s: b0 }, names: { field: "f", synthetic: "s" }, qc: { registrationDice: 0.9, warning: null } };
+  };
+  const out = await runSynb0(correctSynb0, { b0, t1: b0, phaseEncodingDirection: "j-", totalReadoutTime: 0.05, assets: {}, runtime: { gzip: () => {} }, signal, onProgress: (line) => lines.push(line) });
+  assert.equal(seen.signal, signal);
+  assert.equal(seen.bval, "0\n");
+  assert.equal(typeof seen.runtime.gzip, "function");
+  assert.deepEqual(lines, ["Synb0-DisCo: network, fold 2 of 5"]);
+  assert.ok(out.field.every((v) => v === 50));
+  assert.equal(out.registrationDice, 0.9);
 });
 
 test("runRawPipeline uses one readout time for the field and for eddy's acqp: 0.05 s without the sidecar's", async () => {
