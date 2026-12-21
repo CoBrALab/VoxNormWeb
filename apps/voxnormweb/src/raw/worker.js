@@ -3,16 +3,16 @@
 //   in:  { urls, inputs, templates, settings }  asset URLs; runRawPipeline's inputs and template
 //        bytes; settings.threads, the thread budget; settings.synthsegVoxelSizeMm and
 //        settings.keepIntermediate (testing only)
-//   out: { step: { id, state, seconds } }, { log } (technical log) and { progress } (status bar
+//   out: { step: { id, state, seconds } }, { log, level } (technical log) and { progress } (status bar
 //        only: the tools' progress lines) while it runs,
-//        then { result: { maps, native, timings, intermediate? } } (volumes as NIfTI bytes,
+//        then { result: { maps, native, timings, plan, reverseResampling, intermediate? } } (volumes as NIfTI bytes,
 //        transforms as text; native: what native-worker.js takes the z-maps back to the T1 with)
 //        or { error }
 import { runRawPipeline, writeNifti } from "@neurodesk/voxnormweb/pipeline";
 import { browserTools } from "./browser-tools.js";
 
 self.onmessage = async ({ data: { urls, inputs, templates, settings = {} } }) => {
-  const onLog = (line) => self.postMessage({ log: String(line) });
+  const onLog = (line, level = "info") => self.postMessage({ log: String(line), level });
   const onProgress = (line) => self.postMessage({ progress: String(line) });
   try {
     const tools = await browserTools({ urls, threads: settings.threads, synthsegVoxelSizeMm: settings.synthsegVoxelSizeMm, onLog, onProgress });
@@ -29,7 +29,7 @@ self.onmessage = async ({ data: { urls, inputs, templates, settings = {} } }) =>
     const intermediate = settings.keepIntermediate ? nifti(result.intermediate) : undefined;
     // The inverse warp is also an intermediate: it is copied, not transferred.
     const buffers = [...Object.values(maps), native.t1, native.t1Mask, ...Object.values(intermediate ?? {})].filter((v) => v instanceof Uint8Array && v !== result.native.warpInverse).map((bytes) => bytes.buffer);
-    self.postMessage({ result: { maps, native, timings: result.timings, plan: result.plan, intermediate } }, [...new Set(buffers)]);
+    self.postMessage({ result: { maps, native, timings: result.timings, plan: result.plan, reverseResampling: result.reverseResampling, intermediate } }, [...new Set(buffers)]);
   } catch (error) {
     self.postMessage({ error: error?.message ?? String(error) });
   }

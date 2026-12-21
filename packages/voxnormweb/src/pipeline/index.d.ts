@@ -98,6 +98,8 @@ export interface RawResult {
   /** Named volumes, NIfTI bytes and transform texts, for QC and validation. */
   intermediate: Record<string, Volume | Uint8Array | string>;
   plan: unknown;
+  /** With a reverse-PE image, whether its b0 was resampled onto the series' grid (reverseFirstB0); else null. */
+  reverseResampling: ReverseResampling | null;
   /** Seconds per step. */
   timings: Partial<Record<StepId, number>>;
   shorelineLog: unknown;
@@ -109,7 +111,8 @@ export function runRawPipeline(options: {
   templates: RawTemplates;
   tools: RawTools;
   onStep?: (id: StepId, state: "start" | "done", seconds?: number) => void;
-  onLog?: (line: string) => void;
+  /** A line for the technical log; level "warning" for what the user should know about the result. */
+  onLog?: (line: string, level?: LogLevel) => void;
   signal?: AbortSignal;
 }): Promise<RawResult>;
 
@@ -121,8 +124,24 @@ export function maskedPercentile(values: ArrayLike<number>, mask: ArrayLike<numb
 export function nmDenoise(volume: Volume, mask: Volume, denoise: RawTools["denoise"]): Promise<Volume>;
 export function resampleToUkb(options: Record<string, unknown>): Promise<Partial<Record<UkbMapName, Volume>>>;
 export function faInT1(fa: Volume, rigid: string, t1: Volume, t1Mask: Volume, tools: RawTools): Promise<Volume>;
+/** A technical log line's level: "warning" for what the user should know about the result. */
+export type LogLevel = "info" | "warning";
+/** How the reverse-PE b0 reaches the series' grid: resampled through the affines, or taken voxel for voxel. */
+export interface ReverseResampling {
+  resampled: boolean;
+  /** The largest difference in the two affines' translations (mm). */
+  offsetMm: number;
+  /** Whether the two affines' axes point otherwise (the log then warns). */
+  rotated: boolean;
+}
+/** The tolerances under which two grids count as one (MRtrix's image.match), and the voxel-size tolerance. */
+export const GRID_TOLERANCE: Readonly<{ offsetMm: number; direction: number; spacingMm: number }>;
+export const REVERSE_ROTATED_WARNING: string;
 /**
- * The reverse-PE image's first b0, padded as the series is, on the padded series' (`dwi`) grid;
- * throws unless it has the dimensions of the series as read (`raw`).
+ * Checks the reverse-PE image against the series as read (`raw`): its dimensions, valid affines,
+ * its voxel size and its bval text. Returns its first b0 on its own grid and how it will reach the
+ * series' grid (voxel for voxel, or resampled through the affines). Runs no tool.
  */
-export function reverseFirstB0(reverseRaw: Volume, bvalText: string | undefined, raw: Volume, dwi: Volume): Volume;
+export function reverseFirstB0(reverseRaw: Volume, bvalText: string | undefined, raw: Volume): { b0: Volume; resampling: ReverseResampling };
+/** reverseFirstB0's b0 on the padded series' (`dwi`) grid: resampled first (cubic B-spline) when its resampling says so. */
+export function reverseOnSeriesGrid(reverse: { b0: Volume; resampling: ReverseResampling }, raw: Volume, dwi: Volume, greedy: RawTools["greedy"]): Promise<Volume>;

@@ -2,9 +2,10 @@
 // t1_norm, NIfTI round trips and the centre-of-mass start. The tools themselves run in
 // validation/raw-pipeline.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import test from "node:test";
 import { detectShells, padOddSlices, parseBvals, parseBvecs, parseGradients, planFits, roundToShells, volumesOf } from "../src/pipeline/dwi.js";
-import { comInit, maskedPercentile, READOUT_TIME, reverseFirstB0, runRawPipeline, runSynb0, STEPS, synb0ProgressLine, withoutElapsed } from "../src/pipeline/index.js";
+import { comInit, maskedPercentile, READOUT_TIME, REVERSE_ROTATED_WARNING, reverseFirstB0, reverseOnSeriesGrid, runRawPipeline, runSynb0, STEPS, synb0ProgressLine, withoutElapsed } from "../src/pipeline/index.js";
 import { cropForSynthseg, histogramQuantile, normalizeT1, planSynthsegCrop, reorientToStd, SYNTHSEG_BYTES_PER_VOXEL, SYNTHSEG_MAX_VOXELS } from "../src/pipeline/t1.js";
 import { readVolume, toWorld, writeNifti } from "../src/pipeline/volume.js";
 
@@ -210,7 +211,8 @@ function mockRun(overrides = {}) {
     greedy: {
       RegistrationChannels,
       reslice_affine_options: count("reslice", (fixed) => onGridOf(fixed)),
-      reslice_affine_interpolated: count("reslice", (fixed) => onGridOf(fixed)),
+      // The reverse-PE b0 (50) when it is resampled onto the series' grid (reverseFirstB0's cubic B-spline).
+      reslice_affine_interpolated: count("reslice", (fixed, moving, matrix, mode) => onGridOf(fixed, mode === "BSPLINE 3" ? 50 : 1)),
       reslice_warp_affine_interpolated: count("reslice", (fixed) => onGridOf(fixed)),
       register_rigid_masked_wasm: count("rigid", "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"),
     },
@@ -262,7 +264,6 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
     assert.deepEqual(calls, {});
   }
   const reverse = (affine, bval) => run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], affine, 50)), ...(bval === undefined ? {} : { reverseBval: bval }) });
-  const shifted = RAS.map((row, r) => (r === 0 ? [row[0], row[1], row[2], row[3] + 1] : row));
   for (const [affine, bval, message] of [
     [RAS, "   \n", /reverse-PE image's bval file lists no b-values/],
     [RAS, "nan", /not a non-negative number/],
@@ -273,12 +274,16 @@ test("runRawPipeline checks every input before the first tool runs", async () =>
     await assert.rejects(done, message);
     assert.deepEqual(calls, {});
   }
-  // Another size is refused; a shifted affine on the same voxels is taken voxel for voxel (as topup).
+  // Another size is refused; a shifted affine on the same voxels is resampled onto the series' grid (#46).
   const other = run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 2], RAS, 50)) });
   await assert.rejects(other.done, /dimensions \(6×6×2\) differ from the series' \(6×6×4\)/);
   assert.deepEqual(other.calls, {});
-  const moved = reverse(shifted, "0\n");
-  await moved.done;
+  // A moved reverse image is only checked with the inputs: with a broken T1, no tool runs (greedy included).
+  const brokenT1 = run({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], shifted(RAS, [1, 0, 0]), 50)), reverseBval: "0\n", t1: new Uint8Array(10) });
+  await assert.rejects(brokenT1.done);
+  assert.deepEqual(brokenT1.calls, {});
+  const moved = reverse(shifted(RAS, [1, 0, 0]), "0\n");
+  assert.deepEqual((await moved.done).reverseResampling, { resampled: true, offsetMm: 1, rotated: false });
   assert.equal(moved.calls.fieldFromReverse, 1);
 });
 
@@ -570,17 +575,74 @@ test("shoreline log lines lose their elapsed times, and only those", () => {
   assert.equal(withoutElapsed("no time here [1 s]"), "no time here [1 s]");
 });
 
-test("the reverse-PE image's dimensions are compared before padding", () => {
+const GREEDY = new URL("../../../vendor/webapps/packages/greedy/src/single.js", import.meta.url);
+const NO_GREEDY = { reslice_affine_interpolated: () => assert.fail("a reverse image on the series' grid is not resampled") };
+const shifted = (affine, [dx, dy, dz]) => affine.map((row, r) => (r < 3 ? [...row.slice(0, 3), row[3] + [dx, dy, dz][r]] : [...row]));
+
+test("the reverse-PE image's dimensions, affine and voxel size are checked before padding, with no tool", async () => {
   // An odd-slice series is padded to 2k slices: an unpadded 2k-slice reverse image would sit one slice off.
   const raw = grid([6, 6, 3], RAS, 1);
   const dwi = padOddSlices(raw);
-  assert.throws(() => reverseFirstB0(grid([6, 6, 4], RAS, 50), undefined, raw, dwi), /dimensions \(6×6×4\) differ from the series' \(6×6×3\)/);
-  const b0 = reverseFirstB0(grid([6, 6, 3], RAS, 50), undefined, raw, dwi);
-  assert.deepEqual(b0.dims, [6, 6, 4]);
-  assert.deepEqual(b0.affine, dwi.affine);
+  assert.throws(() => reverseFirstB0(grid([6, 6, 4], RAS, 50), undefined, raw), /dimensions \(6×6×4\) differ from the series' \(6×6×3\)/);
+  const coarse = RAS.map((row, r) => (r < 3 ? row.map((v, c) => (c === r ? 2.5 : v)) : row));
+  assert.throws(() => reverseFirstB0(grid([6, 6, 3], coarse, 50), undefined, raw), /voxel size \(2\.5×2\.5×2\.5 mm\) differs from the series' \(2×2×2 mm\)/);
+  // A zero or non-finite axis is refused, not let through as "the same grid" (NaN > tolerance is false).
+  for (const bad of [RAS.map((row, r) => (r < 3 ? [0, row[1], row[2], row[3]] : row)), shifted(RAS, [Number.NaN, 0, 0])]) {
+    assert.throws(() => reverseFirstB0(grid([6, 6, 3], bad, 50), undefined, raw), /not a valid voxel-to-world matrix/);
+  }
+  const same = reverseFirstB0(grid([6, 6, 3], RAS, 50), undefined, raw);
+  assert.deepEqual(same.resampling, { resampled: false, offsetMm: 0, rotated: false });
+  const b0 = await reverseOnSeriesGrid(same, raw, dwi, NO_GREEDY);
+  assert.deepEqual([b0.dims, b0.affine], [[6, 6, 4], dwi.affine]);
   assert.deepEqual([b0.data[0], b0.data[36]], [0, 50]);
+  // Within MRtrix's 0.01 mm, the affines count as one grid: still voxel for voxel.
+  assert.equal(reverseFirstB0(grid([6, 6, 3], shifted(RAS, [0.005, 0, 0]), 50), undefined, raw).resampling.resampled, false);
 });
 
+test("a reverse-PE image off the series' grid is resampled onto it through the affines (#46)", { skip: !existsSync(GREEDY) && "no vendored greedy" }, async () => {
+  const { loadGreedySingleThread } = await import(GREEDY.href);
+  const greedy = await loadGreedySingleThread();
+  const raw = grid([8, 8, 3], RAS, 1);
+  const dwi = padOddSlices(raw);
+  // Its field of view moved 2 mm (one voxel) along x and 4 mm along y: its voxel (i, j, k) is the
+  // series' voxel (i + 1, j + 2, k). Content: 10 + i + 3j, so each voxel shows where it came from.
+  const image = grid([8, 8, 3], shifted(RAS, [2, 4, 0]), 0);
+  image.data.forEach((_, n) => (image.data[n] = 10 + (n % 8) + 3 * (Math.floor(n / 8) % 8)));
+  const reverse = reverseFirstB0(image, undefined, raw);
+  assert.deepEqual(reverse.resampling, { resampled: true, offsetMm: 4, rotated: false });
+  const b0 = await reverseOnSeriesGrid(reverse, raw, dwi, greedy);
+  assert.deepEqual([b0.dims, b0.affine], [dwi.dims, dwi.affine]);
+  const at = (i, j, k) => b0.data[i + 8 * j + 64 * (k + 1)]; // + 1: the padded slice comes first
+  for (const [i, j] of [[3, 4], [5, 6], [4, 3]]) assert.ok(Math.abs(at(i, j, 1) - (10 + (i - 1) + 3 * (j - 2))) < 1e-3, `series voxel (${i}, ${j})`);
+  assert.equal(at(0, 0, 1), 0, "outside the reverse image's field of view");
+  assert.ok(b0.data.every((v) => v >= 0), "no B-spline overshoot below 0");
+});
+
+test("a resampled reverse-PE b0 has no negative or NaN voxels", async () => {
+  const raw = grid([4, 4, 2], RAS, 1);
+  const reverse = reverseFirstB0(grid([4, 4, 2], shifted(RAS, [1, 0, 0]), 5), undefined, raw);
+  const greedy = { reslice_affine_interpolated: (fixed) => writeNifti({ ...grid([4, 4, 2], RAS, 0), data: Float32Array.from({ length: 32 }, (_, i) => [Number.NaN, -3, 7][i % 3]) }) };
+  const b0 = await reverseOnSeriesGrid(reverse, raw, raw, greedy);
+  assert.deepEqual([...b0.data.slice(0, 3)], [0, 0, 7]);
+});
+
+test("a reverse-PE image whose axes turn against the series' is resampled, and the log warns", async () => {
+  // Axes x and y swapped: the same voxel size, another direction.
+  const swapped = [[0, 2, 0, -6], [2, 0, 0, -6], [0, 0, 2, -4], [0, 0, 0, 1]];
+  const run = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], swapped, 50)), reverseBval: "0\n" });
+  const logged = [];
+  const result = await runRawPipeline({ ...run, onLog: (line, level = "info") => logged.push([level, line]) });
+  assert.deepEqual(result.reverseResampling, { resampled: true, offsetMm: 0, rotated: true });
+  assert.deepEqual(logged.filter(([level]) => level === "warning"), [["warning", REVERSE_ROTATED_WARNING]]);
+  const plain = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" });
+  assert.deepEqual((await runRawPipeline(plain)).reverseResampling, { resampled: false, offsetMm: 0, rotated: false });
+  assert.equal((await runRawPipeline(mockRun())).reverseResampling, null);
+  // A shift alone: resampled, one info line in the technical log (the run's record), no warning.
+  const moved = mockRun({ correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], shifted(RAS, [1, 0, 0]), 50)), reverseBval: "0\n" });
+  const lines = [];
+  await runRawPipeline({ ...moved, onLog: (line, level = "info") => lines.push([level, line]) });
+  assert.deepEqual(lines.filter(([, line]) => /resampled/.test(line)), [["info", "Reverse-PE b0 resampled onto the series' grid (affines 1.00 mm apart)"]]);
+});
 test("runRawPipeline passes --peas_pe to shoreline only with a B-spline PE-polar field (reverse-PE b0 or Synb0-DisCo)", async () => {
   const reverse = { correction: "reverse", reverseB0: writeNifti(grid([6, 6, 4], RAS, 50)), reverseBval: "0\n" };
   for (const [overrides, expectFlag] of [

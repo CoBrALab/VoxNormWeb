@@ -137,15 +137,17 @@ The raw DWI and T1 pipeline ([`pipeline/index.d.ts`](../../packages/voxnormweb/s
 
 | Export | Description |
 |---|---|
-| `runRawPipeline({ inputs, templates, tools, onStep?, onLog?, signal? })` | Runs every step. Checks every input before the first tool runs. Returns the UK Biobank-space maps, what `nativeOutputs` needs, the intermediates, the fit plan and the timings. |
+| `runRawPipeline({ inputs, templates, tools, onStep?, onLog?, signal? })` | Runs every step. Checks every input before the first tool runs. Returns the UK Biobank-space maps, what `nativeOutputs` needs, the intermediates, the fit plan, `reverseResampling` (how the reverse-PE b0 reached the series' grid, or `null` without one) and the timings. `onLog(line, level?)` gets the technical log's lines; `level` is `"warning"` for what the user should know about the result. |
 | `nativeOutputs(options)` | Takes z-maps on the UK Biobank grid back to the subject's T1: the rigid view and the native-space downloads |
 | `STEPS` | The steps in order, with labels and progress weights |
 | `CORRECTIONS` | `["reverse", "synb0", "none"]` |
 | `READOUT_TIME` | 0.05 s: the readout time used when the sidecar gives none |
+| `GRID_TOLERANCE` | `{ offsetMm: 0.01, direction: 1e-4, spacingMm: 1e-3 }`: within the first two, the reverse-PE image is on the series' grid (MRtrix's tolerances); beyond the third, its voxel size differs and it is refused |
+| `REVERSE_ROTATED_WARNING` | The log's warning when the reverse-PE image's axes point otherwise than the series' |
 | `readVolume(bytes)`, `writeNifti(volume, options?)` | NIfTI I/O as float32 `Volume`s |
 | `withData(like, data, frames?)` | A `Volume` with new voxels on another volume's grid |
-| `RawInputs`, `RawTemplates`, `RawTools`, `RawResult`, `StepId`, `Correction`, `Volume` | Types |
-| `comInit`, `maskedPercentile`, `nmDenoise`, `resampleToUkb`, `faInT1`, `reverseFirstB0`, `withoutElapsed` | Stage helpers, exported so stages can be rerun from saved intermediates and tested |
+| `RawInputs`, `RawTemplates`, `RawTools`, `RawResult`, `StepId`, `Correction`, `Volume`, `LogLevel`, `ReverseResampling` (`{ resampled, offsetMm, rotated }`) | Types |
+| `comInit`, `maskedPercentile`, `nmDenoise`, `resampleToUkb`, `faInT1`, `reverseFirstB0` (checks the reverse-PE image, runs no tool), `reverseOnSeriesGrid` (its b0 on the padded series' grid), `withoutElapsed` | Stage helpers, exported so stages can be rerun from saved intermediates and tested |
 
 `RawTools` is the seam between the pipeline and the tools: the browser set is [`apps/voxnormweb/src/raw/browser-tools.js`](../../apps/voxnormweb/src/raw/browser-tools.js), and the Node set is [`validation/raw-pipeline/node-tools.mjs`](../../packages/voxnormweb/validation/raw-pipeline/node-tools.mjs).
 

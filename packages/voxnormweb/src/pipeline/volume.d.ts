@@ -18,6 +18,8 @@ export function selectFrames(volume: Volume, indices: number[]): Volume;
 export function determinant3(matrix: number[][]): number;
 /** Voxel sizes (mm): the lengths of the affine's first three columns. */
 export function spacing(affine: number[][]): [number, number, number];
+/** The largest differences between two affines: translation (mm), axis direction cosines, voxel size (mm). */
+export function gridDifference(a: number[][], b: number[][]): { offsetMm: number; direction: number; spacingMm: number };
 export function quaternion(affine: number[][]): unknown;
 export function toWorld(affine: number[][], voxel: [number, number, number]): [number, number, number];
 /** World centre of mass (mm) of the voxels above `threshold`. */

@@ -46,6 +46,22 @@ export function spacing(affine) {
 }
 
 /**
+ * How far apart two voxel-to-world affines are: offsetMm, the largest difference in their
+ * translations (the first voxel's centre, mm); direction, the largest difference in their axes'
+ * direction cosines; spacingMm, the largest difference in their voxel sizes.
+ */
+export function gridDifference(a, b) {
+  const [sa, sb] = [spacing(a), spacing(b)];
+  let offsetMm = 0;
+  let direction = 0;
+  for (let r = 0; r < 3; r++) {
+    offsetMm = Math.max(offsetMm, Math.abs(a[r][3] - b[r][3]));
+    for (let c = 0; c < 3; c++) direction = Math.max(direction, Math.abs(a[r][c] / sa[c] - b[r][c] / sb[c]));
+  }
+  return { offsetMm, direction, spacingMm: Math.max(...sa.map((s, c) => Math.abs(s - sb[c]))) };
+}
+
+/**
  * Uncompressed NIfTI-1 bytes: float32, or uint8 when `type` is "uint8". The sform and the qform
  * both hold the affine (the qform up to its rotation-only form), so readers that prefer either
  * agree. `zscore` marks the image as z-scores (NIFTI_INTENT_ZSCORE), as the scored z-maps are.

@@ -17,7 +17,7 @@
 //     nearest neighbour.
 import { B0_THRESHOLD, firstB0, gradientText, padOddSlices, parseBvals, parseBvecs, parseGradients, peVector, planFits, roundToShells } from "./dwi.js";
 import { cropForSynthseg, planSynthsegCrop, SYNTHSEG_BYTES_PER_VOXEL, normalizeT1, reorientToStd } from "./t1.js";
-import { centerOfMass, determinant3, frame, readVolume, selectFrames, spacing, voxelCount, withData, writeNifti } from "./volume.js";
+import { centerOfMass, determinant3, frame, gridDifference, readVolume, selectFrames, spacing, voxelCount, withData, writeNifti } from "./volume.js";
 
 export { readVolume, withData, writeNifti } from "./volume.js";
 export { nativeOutputs } from "./native.js";
@@ -108,14 +108,16 @@ export async function nmDenoise(volume, mask, denoise) {
  * @param inputs.dwi NIfTI bytes; inputs.bval, inputs.bvec FSL text
  * @param inputs.phaseEncodingDirection BIDS code (i, i-, j, j-, k, k-)
  * @param inputs.totalReadoutTime optional, the sidecar's TotalReadoutTime (s); READOUT_TIME without one
- * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image with the series' dimensions, for "reverse" (its first b0 is used)
+ * @param inputs.reverseB0 NIfTI bytes of the reverse-PE image with the series' dimensions and voxel size, for "reverse"
+ *   (its first b0 is used, resampled onto the series' grid when its affine differs: reverseFirstB0)
  * @param inputs.reverseBval optional bval text for the reverse image (without it, its frame 0 is taken as the b0)
  * @param inputs.correction required: "reverse" | "synb0" | "none" (CORRECTIONS)
  * @param templates { t1 (1 mm), fa (1 mm), t1_2mm, mask } NIfTI bytes of the UKB templates
  * @param tools the injected tools (see validation/raw-pipeline/node-tools.mjs for one set)
  * @returns { maps: {FA, MD, ICVF, ISOVF, OD, probCSF, probWM, mask} volumes in UKB 2 mm space,
  *   native: { t1, t1Mask, affine, warpInverse }, what nativeOutputs (native.js) takes the z-maps
- *   back to the T1 with, intermediate: named volumes and texts for QC and validation, plan, timings }
+ *   back to the T1 with, intermediate: named volumes and texts for QC and validation, plan,
+ *   reverseResampling (ReverseResampling with a reverse-PE image, else null), timings }
  */
 export async function runRawPipeline(options) {
   // Synb0-DisCo runs in the background alongside SynthSeg: when a step fails or the run is
@@ -154,10 +156,10 @@ async function rawPipeline({ inputs, templates, tools, onStep = () => {}, onLog 
   onLog(`shells: ${plan.shells.map((s) => `b=${s.b}×${s.count}`).join(", ")}; DTI on b=${plan.b0}+${plan.dtiShell}; ${plan.noddiError ?? `NODDI on b=${plan.b0}+${plan.noddiShells.join("+")}`}`);
   const dwi = padOddSlices(raw);
   const b0 = selectFrames(dwi, [firstB0(bvals)]);
-  let reverseB0 = null;
+  let reverse = null;
   if (inputs.correction === "reverse") {
     if (!inputs.reverseB0) throw new Error("Reverse-PE correction needs the reverse-PE image.");
-    reverseB0 = reverseFirstB0(await readVolume(inputs.reverseB0), inputs.reverseBval, raw, dwi);
+    reverse = reverseFirstB0(await readVolume(inputs.reverseB0), inputs.reverseBval, raw);
   }
 
   // --- T1 (a01) ---
@@ -221,9 +223,12 @@ async function rawPipeline({ inputs, templates, tools, onStep = () => {}, onLog 
     if (inputs.correction === "reverse") {
       // The series' first b0, then the reverse image's: the field is on the series' b0, as topup's on
       // d01's first acqp row. Both images take the one readout time.
+      const { resampling } = reverse;
+      if (resampling.rotated) onLog(REVERSE_ROTATED_WARNING, "warning");
+      else if (resampling.resampled) onLog(`Reverse-PE b0 resampled onto the series' grid (affines ${resampling.offsetMm.toFixed(2)} mm apart)`);
       const pair = new Float32Array(2 * voxelCount(dwi));
       pair.set(b0.data, 0);
-      pair.set(reverseB0.data, voxelCount(dwi));
+      pair.set((await reverseOnSeriesGrid(reverse, raw, dwi, greedy)).data, voxelCount(dwi));
       return withData(dwi, await tools.fieldFromReverse({ pair: f32(withData(dwi, pair, 2)), phaseEncodingDirection: pe, totalReadoutTime: readout }));
     }
     if (inputs.correction === "synb0") {
@@ -325,7 +330,7 @@ async function rawPipeline({ inputs, templates, tools, onStep = () => {}, onLog 
   // --- UK Biobank space (a05) ---
   const maps = await step("resample", () => resampleToUkb({ t1, t1Mask, t1Norm, tissues, fits, rigid, affine, warp, templates, tools }));
 
-  return { maps, native: { t1: t1Norm, t1Mask, affine, warpInverse }, intermediate, plan, timings, shorelineLog: corrected.log };
+  return { maps, native: { t1: t1Norm, t1Mask, affine, warpInverse }, intermediate, plan, reverseResampling: reverse?.resampling ?? null, timings, shorelineLog: corrected.log };
 }
 
 /**
@@ -381,22 +386,60 @@ export async function faInT1(fa, rigid, t1, t1Mask, tools) {
 }
 
 /**
- * The reverse-PE image's first b0 (frame 0 without a bval text), padded as the series is, taken
- * voxel for voxel on the padded series' grid. Throws unless it has the series' dimensions as read
- * (before padding, so an odd-slice series never takes an even-slice image one slice off) and its
- * bval text, when given, fits it. Its affine is not compared: as VoxNorm's topup stacks the two
- * b0s, a head that moved between the scans (affines a few mm apart in ADNI) is left to B-spline
- * PE-polar's rigid motion estimate (#46).
- * @param raw the series as read; dwi the series after padOddSlices
+ * How far apart two grids may be and still count as one (MRtrix's image.match): 0.01 mm in the
+ * affine's translation, 1e-4 in its direction cosines. Voxel sizes must agree within 0.001 mm.
  */
-export function reverseFirstB0(reverseRaw, bvalText, raw, dwi) {
+export const GRID_TOLERANCE = Object.freeze({ offsetMm: 0.01, direction: 1e-4, spacingMm: 1e-3 });
+/** The log's warning when the reverse-PE image's axes point otherwise than the series' (#46). */
+export const REVERSE_ROTATED_WARNING =
+  "The reverse-PE image's axes point otherwise than the series': its b0 was resampled onto the series' grid. If they are turned obliquely, its phase encoding no longer runs along one voxel axis, and the field may be less accurate.";
+
+/**
+ * Checks the reverse-PE image against the series as read (`raw`) and takes its first b0 (frame 0
+ * without a bval text), on its own grid, with how it will reach the series' grid. On the series'
+ * grid (GRID_TOLERANCE, MRtrix's tolerances) it is taken voxel for voxel, as VoxNorm's topup stacks
+ * the two b0s; off it, reverseOnSeriesGrid resamples it through the two affines first, as MRtrix's
+ * dwifslpreproc, sdcflows and QSIPrep do. A field of view the operator moved between the scans
+ * shows in the affine, and taken voxel for voxel it reads as head motion (#46).
+ *
+ * Throws unless it has the series' dimensions (before padding, so an odd-slice series never takes
+ * an even-slice image one slice off), valid affines, the series' voxel size, and a bval text, when
+ * given, that fits it. Runs no tool: runRawPipeline calls it with the other input checks.
+ * @returns { b0, resampling: { resampled, offsetMm, rotated } } with offsetMm the largest
+ *   difference in the affines' translations and rotated whether their axes point otherwise
+ */
+export function reverseFirstB0(reverseRaw, bvalText, raw) {
   if (!reverseRaw.dims.every((d, a) => d === raw.dims[a])) {
     throw new Error(`The reverse-PE image's dimensions (${reverseRaw.dims.join("×")}) differ from the series' (${raw.dims.join("×")}).`);
   }
-  const reverse = padOddSlices(reverseRaw);
+  const difference = gridDifference(reverseRaw.affine, raw.affine);
+  if (!Object.values(difference).every(Number.isFinite)) {
+    throw new Error("The reverse-PE image's affine or the series' is not a valid voxel-to-world matrix (a zero or non-finite axis).");
+  }
+  if (difference.spacingMm > GRID_TOLERANCE.spacingMm) {
+    const mm = (v) => spacing(v.affine).map((s) => +s.toFixed(3)).join("×");
+    throw new Error(`The reverse-PE image's voxel size (${mm(reverseRaw)} mm) differs from the series' (${mm(raw)} mm).`);
+  }
   const bvals = bvalText == null ? null : parseBvals(bvalText, "The reverse-PE image's bval file");
-  if (bvals && bvals.length !== reverse.frames) throw new Error(`The reverse-PE image has ${reverse.frames} volumes but its bval file lists ${bvals.length}.`);
+  if (bvals && bvals.length !== reverseRaw.frames) throw new Error(`The reverse-PE image has ${reverseRaw.frames} volumes but its bval file lists ${bvals.length}.`);
   const k = bvals ? firstB0(bvals) : 0;
   if (k < 0) throw new Error(`The reverse-PE image has no volume with b < ${B0_THRESHOLD}.`);
-  return withData(dwi, frame(reverse, k).data.slice());
+  const rotated = difference.direction > GRID_TOLERANCE.direction;
+  const resampled = rotated || difference.offsetMm > GRID_TOLERANCE.offsetMm;
+  return { b0: selectFrames(reverseRaw, [k]), resampling: { resampled, offsetMm: difference.offsetMm, rotated } };
+}
+
+/**
+ * reverseFirstB0's b0 on the padded series' grid (`dwi`): resampled onto the series' grid as read
+ * (`raw`) with greedy's cubic B-spline when its resampling says so, then padded as the series is.
+ */
+export async function reverseOnSeriesGrid({ b0, resampling }, raw, dwi, greedy) {
+  let onRaw = b0;
+  if (resampling.resampled) {
+    const target = withData(raw, new Float32Array(voxelCount(raw)), 1);
+    const out = await readVolume(greedy.reslice_affine_interpolated(f32(target), f32(b0), MATRIX_IDENTITY, "BSPLINE 3", 0));
+    // A B-spline overshoots at edges; a b0 is never negative (dwifslpreproc's mrcalc -max 0), nor NaN.
+    onRaw = withData(target, Float32Array.from(out.data, (v) => (v > 0 ? v : 0)), 1);
+  }
+  return withData(dwi, padOddSlices(onRaw).data);
 }

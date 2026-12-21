@@ -29,7 +29,7 @@ flowchart TD
   score --> back[Z-maps back to the T1<br/>inverse warp and affine]
 ```
 
-Every input is checked before the first tool runs: the correction, the phase-encoding direction, the gradients against the series, the shells, and the reverse image's dimensions. A run that would fail after 20 minutes on a bad `.bvec` fails at once instead.
+Every input is checked before the first tool runs: the correction, the phase-encoding direction, the gradients against the series, the shells, and the reverse image's dimensions and voxel size. A run that would fail after 20 minutes on a bad `.bvec` fails at once instead.
 
 ## T1
 
@@ -51,6 +51,8 @@ Full mode matters: SynthSeg's fast mode gave a CSF probability about 0.02 low ev
 Echo-planar diffusion images are stretched or compressed along the phase-encoding axis where the magnetic field is not uniform (near the sinuses and the ear canals). The field must be estimated and undone.
 
 **With a reverse phase-encoding image: B-spline PE-polar.** Two images with opposite phase encoding are distorted in opposite directions, and the field that makes them agree is the distortion. VoxNorm uses FSL's topup for this. The app uses B-spline PE-polar (`@neurodesk/pepolar`, from [neurodesk/webapps#1135](https://github.com/neurodesk/webapps/pull/1135)), a clean-room estimator of topup's model, with its defaults as in upstream's sdc app. Its field agrees with topup's at r 0.995 with a slope of 1.01. It replaced PyHySCO, whose field had the right shape but was 12–28% too weak ([#47](https://github.com/CoBrALab/VoxNormWeb/pull/47)).
+
+The reverse b0 goes onto the series' grid through the two affines before the field is estimated, when they differ ([#46](https://github.com/CoBrALab/VoxNormWeb/issues/46)). Scanners record an operator's move of the field of view between the two scans in the affine, and such moves are common (see [Results](../results.md#reverse-image-on-another-grid-2026-12-21)). Stacked voxel for voxel, a move looks like head motion. topup does not estimate motion along the phase-encoding axis, so it turns that part into a constant field offset. MRtrix's `dwifslpreproc`, sdcflows (fMRIPrep) and QSIPrep all resample the reverse images onto one grid for this reason, and VoxNorm's `d01` now does too.
 
 B-spline PE-polar estimates the head's rigid motion between the two images together with the field. The field can still differ from topup's by a constant offset. A constant offset moves the whole image along the phase-encoding axis, which no method can tell apart from head motion between the two b0s. The FA-to-T1 registration absorbs it.
 
