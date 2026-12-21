@@ -82,7 +82,6 @@ Files are added to the ones already given. A file with the name of one already g
 |---|---|---|
 | `reverse`: B-spline PE-polar | a reverse image is given | the field from the series' first b0 and the reverse image's b0 |
 | `synb0`: Synb0-DisCo | no reverse image | a synthetic undistorted b0 from the T1 and the series' first b0, then B-spline PE-polar between that b0 and the synthetic one |
-| `syn`: SyN-SDC | never; chosen by hand | the field from a registration of the mean b0 to the T1 |
 | `none` | never; chosen by hand | no field |
 
 ### Threads
@@ -97,9 +96,9 @@ Files are added to the ones already given. A file with the name of one already g
 | B-spline PE-polar (also Synb0-DisCo's field) | the budget, at most 8 |
 | Synb0-DisCo's five network folds (ONNX Runtime, one after another) | SynthStrip's threads |
 | shoreline | the budget, at most 8 |
-| greedy (registrations, Synb0-DisCo's and SyN-SDC's registrations, the native view) | the budget, at most 8; 1 runs the single-threaded build |
-| N4, BET, the DTI fit, SyN-SDC's N4, field fit and unwarp | 1 |
-| MindGrab (Synb0-DisCo's T1 mask, SyN-SDC's EPI mask) | its own pool |
+| greedy (registrations, Synb0-DisCo's registrations, the native view) | the budget, at most 8; 1 runs the single-threaded build |
+| N4, BET, the DTI fit | 1 |
+| MindGrab (Synb0-DisCo's T1 mask) | its own pool |
 
 Every tool but the NODDI workers needs a cross-origin isolated page. Without isolation, preprocessing does not start.
 

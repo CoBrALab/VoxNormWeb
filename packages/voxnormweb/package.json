@@ -15,7 +15,6 @@
     ".": "./src/index.js",
     "./node": "./src/node.js",
     "./pipeline": "./src/pipeline/index.js",
-    "./pipeline/greedy-runner": "./src/pipeline/greedy-runner.js",
     "./pipeline/settings": "./src/pipeline/settings.js",
     "./pipeline/t1": "./src/pipeline/t1.js",
     "./synthetic-store": "./src/synthetic-store.js"

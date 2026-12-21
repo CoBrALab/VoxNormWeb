@@ -9,7 +9,7 @@ const mindgrabPackage = runtimeRequire.resolve("@brainchop/core/package.json");
 // One shared owner supplies the app path, dev shell, theme, and isolation policy.
 export default neurodeskViteConfig({
   appId: "voxnormweb",
-  // SyN-SDC's DWI brain mask is MindGrab on its CPU modules, so only they are staged (as apps/sdc).
+  // Synb0-DisCo's T1 brain mask is MindGrab on its CPU modules, so only they are staged (as apps/sdc).
   plugins: [mindgrabAssets({ packageJson: mindgrabPackage, models: ["mindgrab"], backends: ["cpu"] })],
   worker: { format: "es", plugins: () => [mindgrabFromAssetPath()] },
   build: { target: "esnext", outDir: "dist", assetsInlineLimit: 0 },

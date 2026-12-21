@@ -38,7 +38,6 @@ With the data of the [first tutorial](../tutorials/score-maps.md), it prints `55
 | `@neurodesk/voxnormweb/pipeline` | browser worker and Node | [`src/pipeline/index.js`](../../packages/voxnormweb/src/pipeline/index.js) |
 | `@neurodesk/voxnormweb/pipeline/t1` | browser and Node | [`src/pipeline/t1.js`](../../packages/voxnormweb/src/pipeline/t1.js) |
 | `@neurodesk/voxnormweb/pipeline/settings` | browser and Node | [`src/pipeline/settings.js`](../../packages/voxnormweb/src/pipeline/settings.js) |
-| `@neurodesk/voxnormweb/pipeline/greedy-runner` | browser and Node | [`src/pipeline/greedy-runner.js`](../../packages/voxnormweb/src/pipeline/greedy-runner.js) |
 | `@neurodesk/voxnormweb/synthetic-store` | Node (it imports `node:fs/promises` and `node:path`) | [`src/synthetic-store.js`](../../packages/voxnormweb/src/synthetic-store.js) |
 
 ## `@neurodesk/voxnormweb`
@@ -141,7 +140,7 @@ The raw DWI and T1 pipeline ([`pipeline/index.d.ts`](../../packages/voxnormweb/s
 | `runRawPipeline({ inputs, templates, tools, onStep?, onLog?, signal? })` | Runs every step. Checks every input before the first tool runs. Returns the UK Biobank-space maps, what `nativeOutputs` needs, the intermediates, the fit plan and the timings. |
 | `nativeOutputs(options)` | Takes z-maps on the UK Biobank grid back to the subject's T1: the rigid view and the native-space downloads |
 | `STEPS` | The steps in order, with labels and progress weights |
-| `CORRECTIONS` | `["reverse", "synb0", "syn", "none"]` |
+| `CORRECTIONS` | `["reverse", "synb0", "none"]` |
 | `READOUT_TIME` | 0.05 s: the readout time used when the sidecar gives none |
 | `readVolume(bytes)`, `writeNifti(volume, options?)` | NIfTI I/O as float32 `Volume`s |
 | `withData(like, data, frames?)` | A `Volume` with new voxels on another volume's grid |
@@ -157,10 +156,6 @@ T1 helpers ([`t1.d.ts`](../../packages/voxnormweb/src/pipeline/t1.d.ts)): `reori
 ### `@neurodesk/voxnormweb/pipeline/settings`
 
 VoxNorm's tool settings ([`settings.d.ts`](../../packages/voxnormweb/src/pipeline/settings.d.ts)): `a01N4Arguments(files)` (N4's arguments) and `SYNTHSEG_OPTIONS` (`{ fast: false, ct: false }`).
-
-### `@neurodesk/voxnormweb/pipeline/greedy-runner`
-
-`createGreedyRunner(greedy, api)` ([`greedy-runner.d.ts`](../../packages/voxnormweb/src/pipeline/greedy-runner.d.ts)): runs `@neurodesk/sdc`'s greedy calls on a greedy instance that is already loaded, so SyN-SDC and the registrations share one WebAssembly instance.
 
 ## `@neurodesk/voxnormweb/synthetic-store`
 

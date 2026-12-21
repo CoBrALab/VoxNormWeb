@@ -9,6 +9,7 @@ from collections import Counter
 import numpy as np
 
 MARKERS = ["FA", "MD", "ICVF", "ISOVF", "OD"]
+# "syn" (SyN-SDC, removed from the pipeline) names the corrections of older runs.
 CORRECTION_NAMES = {"reverse": "B-spline PE-polar", "synb0": "Synb0-DisCo", "syn": "SyN-SDC", "none": "none"}
 
 
