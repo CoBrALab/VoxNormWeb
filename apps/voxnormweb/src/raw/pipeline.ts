@@ -12,6 +12,7 @@ import templateT1 from "../../assets/UKB_template_T1.nii.gz?url";
 import templateFa from "../../assets/UKB_template_FA.nii.gz?url";
 import templateT1_2mm from "../../assets/UKB_template_T1_2mm.nii.gz?url";
 import templateMask from "../../assets/UKB_template_mask.nii.gz?url";
+import { MARKERS, TISSUE_COVARIATES } from "@neurodesk/voxnormweb";
 import { STEPS, type RawInputs, type StepId } from "@neurodesk/voxnormweb/pipeline";
 import { synb0ModelUrl } from "./synb0-assets.ts";
 
@@ -87,7 +88,7 @@ export function preprocessedFolder(search: string, base: string): string | null 
 }
 
 /** The maps a preprocessed folder may hold, as maps_UKB_<name>.nii, as in ?keepIntermediate's zip. */
-const PREPROCESSED_MAPS = ["FA", "MD", "ICVF", "ISOVF", "OD", "probCSF", "probWM"];
+const PREPROCESSED_MAPS = [...MARKERS, ...TISSUE_COVARIATES];
 
 /**
  * Testing only (?preprocessed=<url>): what a raw run's preprocessing would give, read from a folder

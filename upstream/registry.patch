@@ -1,6 +1,6 @@
 diff --git a/.changeset/voxnormweb.md b/.changeset/voxnormweb.md
 new file mode 100644
-index 000000000..63ad52a55
+index 000000000..a6d260371
 --- /dev/null
 +++ b/.changeset/voxnormweb.md
 @@ -0,0 +1,8 @@
@@ -13,7 +13,7 @@ index 000000000..63ad52a55
 +
 +`@neurodesk/voxnormweb` holds the store reader, the float64 kernel and the image I/O the app scores with, and a command line that runs them on a local model store folder: `voxnormweb --store STORE --age 72 --sex female --prob-csf probCSF.nii.gz --prob-wm probWM.nii.gz FA.nii.gz MD.nii.gz` scores maps already on the template grid with the app's kernel, and `voxnormweb self-check` scores a generated store. It has no release yet; one follows the public model store.
 diff --git a/docs/architecture/offline-executables.md b/docs/architecture/offline-executables.md
-index 1adc39dbb..d5e273f0e 100644
+index 1adc39dbb..6bb69f833 100644
 --- a/docs/architecture/offline-executables.md
 +++ b/docs/architecture/offline-executables.md
 @@ -239,6 +239,7 @@ Paths in this table are relative to the repository root. Existing implementation
@@ -25,7 +25,7 @@ index 1adc39dbb..d5e273f0e 100644
  | `dicomview` | No default batch equivalent | Interactive DICOM browsing. Its batch steps already ship as command lines: dcm2niix for conversion and dicompare for protocol summaries and checks. |
  | `pipeline-builder` | No default batch equivalent | Writes NeuroFlow workflows rather than processing images. `neuroflow-mcp` validates and runs exported workflows from the command line. |
 diff --git a/registry/app-information.yml b/registry/app-information.yml
-index 81203433f..3cd3394a4 100644
+index 81203433f..265f80b62 100644
 --- a/registry/app-information.yml
 +++ b/registry/app-information.yml
 @@ -8080,3 +8080,125 @@ apps:
@@ -34,7 +34,7 @@ index 81203433f..3cd3394a4 100644
          url: https://github.com/niivue/niivue
 +  voxnormweb:
 +    about:
-+      - "A normative model describes how a brain measure varies across a healthy population. This app scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a z-score map for each. It starts either from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image) or from maps already registered to the UK Biobank 2 mm template with the person's SynthSeg CSF and white-matter probability maps. From raw data it follows VoxNorm's preprocessing: SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with B-spline PE-polar (reverse phase encoding), otherwise with Synb0-DisCo (a synthetic undistorted b0 from the T1, then B-spline PE-polar) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. Raw data needs WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
++      - "A normative model describes how a brain measure varies across a healthy population. This app starts from raw data (a DWI series with its gradients and a T1-weighted image, optionally a reverse phase-encoding image), reproduces VoxNorm's preprocessing in the browser, scores the subject's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against voxelwise normative models fitted on UK Biobank, and writes a native-space z-score map for each. Preprocessing runs SynthStrip, N4, denoising and SynthSeg on the T1; susceptibility correction with B-spline PE-polar (reverse phase encoding), otherwise with Synb0-DisCo (a synthetic undistorted b0 from the T1, then B-spline PE-polar) or SyN-SDC (T1); eddy-current and motion correction with shoreline; DTI and NODDI fits; and Greedy registration to the UK Biobank template, which ships with the app. It requires WebGPU for SynthSeg. The models are warped Bayesian linear regressions of age and tissue probability, with sex, scanner and sequence as batch effects, fitted with PCNtoolkit. A person is scored at the most common UK Biobank scanner and sequence, so site effects are not removed."
 +    packages:
 +      - { name: zarrita, url: https://github.com/manzt/zarrita.js, role: model store reader (Zarr v3) }
 +      - { name: fflate, url: https://github.com/101arrowz/fflate, role: NIfTI compression }
@@ -155,7 +155,7 @@ index 81203433f..3cd3394a4 100644
 +        reference: "NiiVue Contributors. NiiVue: a WebGL2 medical image viewer [Computer software]."
 +        url: https://github.com/niivue/niivue
 diff --git a/registry/apps.yml b/registry/apps.yml
-index c229bc9dd..3bf5fa500 100644
+index c229bc9dd..bbb28af65 100644
 --- a/registry/apps.yml
 +++ b/registry/apps.yml
 @@ -7366,3 +7366,28 @@ apps:
@@ -172,7 +172,7 @@ index c229bc9dd..3bf5fa500 100644
 +    anatomy: [brain]
 +    modalities: [mri]
 +    inputs: [nifti]
-+    hardware: webgpu-optional
++    hardware: webgpu-required
 +    legacy_domain: null
 +    runtime: vite-wasm
 +    model_manifest: null
@@ -324,15 +324,14 @@ index a4a594db7..1f8e01162 100644
    },
    "scanners": {
 diff --git a/scripts/lib/e2e-test-data.mjs b/scripts/lib/e2e-test-data.mjs
-index 781576d32..8976e84b3 100644
+index 781576d32..e2afa72f8 100644
 --- a/scripts/lib/e2e-test-data.mjs
 +++ b/scripts/lib/e2e-test-data.mjs
-@@ -292,6 +292,11 @@ export const unpublished = {
+@@ -292,6 +292,10 @@ export const unpublished = {
    CAROTID_FLOW_EXAMPLE: "the requesting lab's export, not licensed for release",
    TOPOFIT_SURFACE_REPLAY: 'OpenRecon validation surfaces, not licensed for release',
    SDC_SYNB0_SESSION_DIR: 'browser-vs-Node Synb0-DisCo parity gate (@slow) expects a locally prepared whole-brain DWI + T1w session with its Node reference_field.nii.gz and brain_mask.nii.gz',
 +  NMZARR_STORE: 'voxnormweb: the UK Biobank-derived model store is not yet cleared for redistribution; e2e/synthetic.spec.js covers the app with a generated store',
-+  VOXNORMWEB_E2E_DIR: 'voxnormweb: reference z-maps of a real subject (UK Biobank-space maps), not licensed for release',
 +  VOXNORMWEB_RAW_SESSION: 'voxnormweb: a real subject\'s raw DWI and T1 (one BIDS session), not licensed for release',
 +  VOXNORMWEB_RAW_AGE: 'voxnormweb: the age of the VOXNORMWEB_RAW_SESSION subject, not licensed for release',
 +  VOXNORMWEB_RAW_SEX: 'voxnormweb: the sex of the VOXNORMWEB_RAW_SESSION subject, not licensed for release',

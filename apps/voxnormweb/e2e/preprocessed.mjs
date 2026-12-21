@@ -8,6 +8,30 @@ import { syntheticNative } from "@neurodesk/voxnormweb/synthetic-store";
 import { serveStore } from "./serve-store.mjs";
 
 /**
+ * Build the files of a preprocessed folder (`maps_UKB_<name>.nii` plus syntheticNative's outputs)
+ * and the dummy raw session files the page needs before it runs.
+ */
+export function preprocessedFiles(model, maps) {
+  const native = syntheticNative(model);
+  const folder = {
+    ...Object.fromEntries(Object.entries(maps).map(([name, bytes]) => [`maps_UKB_${name}.nii`, bytes])),
+    "native_t1.nii": native.t1,
+    "native_t1_mask.nii": native.t1Mask,
+    "native_affine.mat": native.affine,
+    "native_warp_inverse.nii": native.warpInverse,
+    "ukb_2mm.nii": native.ukb,
+  };
+  const raw = {
+    "sub-01_T1w.nii": native.t1,
+    "sub-01_dwi.nii": "not read",
+    "sub-01_dwi.bval": "0 1000 1000\n",
+    "sub-01_dwi.bvec": "0 1 0\n0 0 1\n0 0 0\n",
+    "sub-01_dwi.json": JSON.stringify({ PhaseEncodingDirection: "j-", TotalReadoutTime: 0.05 }),
+  };
+  return { folder, raw };
+}
+
+/**
  * Write and serve a preprocessed folder: `maps` (name → NIfTI bytes, written as
  * maps_UKB_<name>.nii) and the native inputs of syntheticNative. Returns its URL, the raw files
  * the page needs before it runs (the T1, shown as uploaded, and a DWI series whose contents the
@@ -15,23 +39,11 @@ import { serveStore } from "./serve-store.mjs";
  */
 export async function servePreprocessed(dir, model, maps) {
   await mkdir(join(dir, "raw"), { recursive: true });
-  for (const [name, bytes] of Object.entries(maps)) await writeFile(join(dir, `maps_UKB_${name}.nii`), bytes);
-  const native = syntheticNative(model);
-  const files = {
-    "native_t1.nii": native.t1,
-    "native_t1_mask.nii": native.t1Mask,
-    "native_affine.mat": native.affine,
-    "native_warp_inverse.nii": native.warpInverse,
-    "ukb_2mm.nii": native.ukb,
-    "raw/sub-01_T1w.nii": native.t1,
-    "raw/sub-01_dwi.nii": "not read",
-    "raw/sub-01_dwi.bval": "0 1000 1000\n",
-    "raw/sub-01_dwi.bvec": "0 1 0\n0 0 1\n0 0 0\n",
-    "raw/sub-01_dwi.json": JSON.stringify({ PhaseEncodingDirection: "j-", TotalReadoutTime: 0.05 }),
-  };
-  for (const [name, bytes] of Object.entries(files)) await writeFile(join(dir, name), bytes);
+  const { folder, raw } = preprocessedFiles(model, maps);
+  for (const [name, bytes] of Object.entries(folder)) await writeFile(join(dir, name), bytes);
+  for (const [name, bytes] of Object.entries(raw)) await writeFile(join(dir, "raw", name), bytes);
   const server = await serveStore(dir);
-  const rawFiles = Object.keys(files).filter((name) => name.startsWith("raw/")).map((name) => join(dir, name));
+  const rawFiles = Object.keys(raw).map((name) => join(dir, "raw", name));
   return { url: `http://127.0.0.1:${server.address().port}/`, rawFiles, server };
 }
 

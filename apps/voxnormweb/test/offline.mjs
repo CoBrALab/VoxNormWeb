@@ -5,18 +5,29 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { expect } from '@playwright/test';
 import { scoreFiles } from '@neurodesk/voxnormweb/node';
-import { syntheticMap, syntheticModel, syntheticNative, syntheticTissue, writeSyntheticStore } from '@neurodesk/voxnormweb/synthetic-store';
+import { syntheticMap, syntheticModel, syntheticTissue, writeSyntheticStore } from '@neurodesk/voxnormweb/synthetic-store';
+import { preprocessedFiles } from '../e2e/preprocessed.mjs';
 
 /** Where the page reads the preprocessed folder from: answered by a route, never the network. */
 const FOLDER = 'https://voxnormweb-offline.invalid/preprocessed/';
+/** Cross-origin headers required on both 200 and 404 responses on a COEP-isolated page. */
+const HEADERS = { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' };
+/** Tolerance for greedy's B-spline reslice onto the maps' own voxel centres. */
+const NATIVE_TOLERANCE = 1e-6;
 
-/** The voxels of a NIfTI-1 file, after its header. */
-const voxels = (bytes) => bytes.subarray(bytes.readFloatLE(108));
+/** The float32 voxels of a NIfTI-1 file, after its header. */
+function floatVoxels(bytes) {
+  const offset = bytes.readFloatLE(108);
+  const count = (bytes.length - offset) / 4;
+  const out = new Float32Array(count);
+  for (let i = 0; i < count; i++) out[i] = bytes.readFloatLE(offset + i * 4);
+  return out;
+}
 
 // The installed desktop app runs a raw session with its preprocessing skipped (?preprocessed, testing
 // only): a route serves a generated FA map, tissue maps and an identity registration, the store
 // is a generated one (random parameters) given through the app's local-folder store input, and
-// the native z-map it downloads must hold the voxels the Node build of the same scoring writes
+// the native z-map it downloads must match the voxels the Node build of the same scoring writes
 // (the identity registration puts them on the same grid).
 export async function verifyOffline(page, { download }) {
   const folder = await mkdtemp(join(tmpdir(), 'offline-nmzarr-'));
@@ -24,22 +35,15 @@ export async function verifyOffline(page, { download }) {
     const model = syntheticModel();
     await writeSyntheticStore(join(folder, 'store'), model);
     const tissue = syntheticTissue(model);
-    const native = syntheticNative(model);
-    const served = {
-      'maps_UKB_FA.nii': syntheticMap(model, 'FA').bytes,
-      'maps_UKB_probCSF.nii': tissue.probCSF.bytes,
-      'maps_UKB_probWM.nii': tissue.probWM.bytes,
-      'native_t1.nii': native.t1,
-      'native_t1_mask.nii': native.t1Mask,
-      'native_affine.mat': native.affine,
-      'native_warp_inverse.nii': native.warpInverse,
-      'ukb_2mm.nii': native.ukb,
-    };
+    const { folder: served, raw: files } = preprocessedFiles(model, {
+      FA: syntheticMap(model, 'FA').bytes,
+      probCSF: tissue.probCSF.bytes,
+      probWM: tissue.probWM.bytes,
+    });
     await page.context().route(`${FOLDER}**`, (route) => {
       const body = served[new URL(route.request().url()).pathname.split('/').pop()];
-      return route.fulfill(body ? { status: 200, body: Buffer.from(body), headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' } } : { status: 404 });
+      return route.fulfill(body ? { status: 200, body: Buffer.from(body), headers: HEADERS } : { status: 404, headers: HEADERS });
     });
-    const files = { 'sub-01_T1w.nii': native.t1, 'sub-01_dwi.nii': 'not read', 'sub-01_dwi.bval': '0 1000 1000\n', 'sub-01_dwi.bvec': '0 1 0\n0 0 1\n0 0 0\n', 'sub-01_dwi.json': JSON.stringify({ PhaseEncodingDirection: 'j-' }) };
     for (const [name, bytes] of Object.entries(files)) await writeFile(join(folder, name), bytes);
     const url = new URL(page.url());
     url.searchParams.set('preprocessed', FOLDER);
@@ -65,7 +69,15 @@ export async function verifyOffline(page, { download }) {
       await writeFile(prob[name], tissue[name].bytes);
     }
     const { files: written } = await scoreFiles({ store: join(folder, 'store'), maps: [map], tissue: prob, covariates: { age: 66, sex: 'female' }, output: join(folder, 'node') });
-    assert.ok(voxels(gunzipSync(await readFile(written[0].output))).equals(voxels(bytes)), 'Output must hold the Node build\'s z-map voxels');
+    const expected = floatVoxels(gunzipSync(await readFile(written[0].output)));
+    const actual = floatVoxels(bytes);
+    assert.equal(actual.length, expected.length, 'Output must have the same voxel count as the Node build');
+    let worst = 0;
+    for (let i = 0; i < expected.length; i++) {
+      assert.equal(actual[i] === 0, expected[i] === 0, `Voxel ${i} scored by one side only`);
+      worst = Math.max(worst, Math.abs(actual[i] - expected[i]) / Math.max(1, Math.abs(expected[i])));
+    }
+    assert.ok(worst < NATIVE_TOLERANCE, `Output voxels differ from the Node build (max rel |Δz| = ${worst})`);
     return { filename: result.filename, bytes: result.bytes.length };
   } finally {
     await rm(folder, { recursive: true, force: true });

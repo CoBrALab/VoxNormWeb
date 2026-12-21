@@ -1,6 +1,8 @@
 # VoxNormWeb
 
-VoxNormWeb scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against the voxelwise normative models of the UK Biobank population trained in [VoxNorm](https://github.com/CoBrALab/VoxNorm), and writes a z-score map for each. - **In the browser**, from raw DWI and T1 scans: <https://cobralab.github.io/VoxNormWeb/>. Everything runs on your computer; nothing you give it is uploaded.
+VoxNormWeb scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against the voxelwise normative models of the UK Biobank population trained in [VoxNorm](https://github.com/CoBrALab/VoxNorm), and writes a z-score map for each.
+
+- **In the browser**, from raw DWI and T1 scans: <https://cobralab.github.io/VoxNormWeb/>. Everything runs on your computer; nothing you give it is uploaded.
 - **On the command line**, from maps already in UK Biobank space: `voxnormweb`, in [`packages/voxnormweb`](packages/voxnormweb/README.md).
 
 The z-scores match VoxNorm's own `--mode apply` z-maps voxel for voxel. The app reproduces VoxNorm's preprocessing with tools that run in the browser; how close it comes is on the [results page](docs/results.md).

@@ -124,7 +124,7 @@ interface InputMap {
   problem?: string;
 }
 /** A download-only row: a raw run's processed T1. */
-interface MaskOutput {
+interface DownloadOutput {
   [key: string]: unknown;
   description: string;
   file: File;
@@ -155,7 +155,7 @@ interface ZmapOutput {
 let inputs: InputMap[] = [];
 let outputs: Record<string, ZmapOutput> = {};
 /** Download-only rows after the z-maps (the processed T1). */
-let downloads: Record<string, MaskOutput> = {};
+let downloads: Record<string, DownloadOutput> = {};
 let store: ModelStore | null = null;
 /** A store served over HTTP, read through the persistent cache. */
 const urlSource = (url: string): StoreSource => ({ kind: "url", url, fetch: cachingFetch() });
@@ -276,7 +276,7 @@ function setBusy(busy: boolean) {
   refreshActions();
 }
 
-const results = createResultList<ZmapOutput | MaskOutput>({
+const results = createResultList<ZmapOutput | DownloadOutput>({
   element: $("resultList"),
   onView: (stage) => void showOutput(stage),
   onDownload: (_stage, result) => result && downloadFile(result.file),
@@ -284,7 +284,7 @@ const results = createResultList<ZmapOutput | MaskOutput>({
 
 /** The z-maps, then the other downloads. */
 function renderResults(order: string[] = Object.keys(outputs)) {
-  const rows: Record<string, ZmapOutput | MaskOutput> = {};
+  const rows: Record<string, ZmapOutput | DownloadOutput> = {};
   const stages: string[] = [];
   for (const marker of order) {
     rows[marker] = outputs[marker];
@@ -588,12 +588,12 @@ async function run(cov: Covariates, signal: AbortSignal, raw: RawContext): Promi
   const modelStore = await ensureStore();
   signal.throwIfAborted();
   const chosen = markerInputs();
-  if (!chosen.length) throw new Error("Load at least one map and choose its marker");
+  if (!chosen.length) throw new Error("Preprocessing produced no marker maps");
   // The tissue maps are every voxel model's covariates: without them nothing is scored.
   const tissueMaps: Partial<Record<TissueCovariate, SubjectMap>> = {};
   for (const name of TISSUE_COVARIATES) {
     const input = tissueInput(name);
-    if (!input) throw new Error(`Load the ${TISSUE_LABELS[name]} map (${name}): the models use it as a covariate`);
+    if (!input) throw new Error(`Preprocessing produced no ${TISSUE_LABELS[name]} map (${name})`);
     if (input.problem) throw new Error(`${input.file.name}: ${input.problem}`);
     tissueMaps[name] = input.map;
   }
@@ -611,7 +611,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw: RawContext): Promi
     if (input.problem) return input.problem;
     if (!modelStore.markers.includes(input.role)) return `the store has no ${input.role} models`;
     const needed = FIELD_OF_VIEW[input.role];
-    if (needed && !fieldOfView(input.role)) return `${input.role} needs the ${needed} map of the same session: load it too`;
+    if (needed && !fieldOfView(input.role)) return `${input.role} needs the ${needed} map of the same session`;
     return undefined;
   };
   const usable = chosen.filter((i) => !whyNot(i));
@@ -826,33 +826,8 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
   }
   const t1 = new File([gzipSync(raw.native.t1, { level: 6 }) as Uint8Array<ArrayBuffer>], NATIVE_T1_NAME, { type: "application/gzip" });
   const viewT1 = new File([result.view.t1 as Uint8Array<ArrayBuffer>], "T1_view.nii");
-  const downloads: Record<string, MaskOutput> = { t1: { description: "Processed T1 in native space · its own grid", file: t1, viewable: false } };
+  const downloads: Record<string, DownloadOutput> = { t1: { description: "Processed T1 in native space · its own grid", file: t1, viewable: false } };
   return { outputs, downloads, background: { ...(await readBackground("the subject's T1", viewT1)), file: viewT1 } };
-}
-
-/** Score the preprocessed maps, one run at a time; the footer × or `signal` (automation) cancels it. */
-async function guardedRun(cov: Covariates, raw: RawContext, signal?: AbortSignal): Promise<RunResult> {
-  if (running) throw new Error("A run is already in progress.");
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-  if (signal?.aborted) controller.abort();
-  running = controller;
-  setBusy(true);
-  progress.begin("Computing z-maps…", { cancellable: true });
-  try {
-    return await run(cov, controller.signal, raw);
-  } catch (error) {
-    const aborted = (error as Error).name === "AbortError";
-    progress.end(aborted ? "Cancelled" : "Failed", { success: false });
-    status(aborted ? "Cancelled" : (error as Error).message, !aborted);
-    throw error;
-  } finally {
-    signal?.removeEventListener("abort", abort);
-    running = null;
-    progress.setCancellable(false);
-    setBusy(false);
-  }
 }
 
 // --- Raw DWI + T1 ---------------------------------------------------------------------------
@@ -977,8 +952,6 @@ async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunRes
   setBusy(true);
   progress.begin("Preprocessing the raw data…", { cancellable: true });
   progress.startTimer();
-  let maps: Record<string, Uint8Array>;
-  let context: RawContext;
   let stepLabel = "";
   try {
     await ensureStore(); // fail early, before the long run, if the store cannot open
@@ -1014,8 +987,7 @@ async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunRes
       // shoreline's and SyN-SDC's progress, under the step they belong to: status bar only.
       onProgress: (line) => showStatus(`${stepLabel}… ${line}`),
     });
-    maps = result.maps;
-    context = { native: result.native, ukb: shortcut?.ukb ?? templates.t1_2mm, threads };
+    const context: RawContext = { native: result.native, ukb: shortcut?.ukb ?? templates.t1_2mm, threads };
     // Testing (?keepIntermediate): the UK Biobank-space maps and every intermediate in one zip.
     if (result.intermediate) {
       const entries: Record<string, Uint8Array> = {};
@@ -1029,29 +1001,29 @@ async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunRes
     }
     const total = Object.values(result.timings).reduce((a, b) => a + b, 0);
     log.log(`Preprocessing done in ${(total / 60).toFixed(1)} min`, "info");
+    progress.stopTimer();
+    controller.signal.throwIfAborted();
+    try {
+      const file = (name: string) => new File([result.maps[name] as Uint8Array<ArrayBuffer>], `maps_UKB_${name}.nii`);
+      await loadMaps([...MARKERS, ...TISSUE_COVARIATES].filter((name) => result.maps[name]).map(file));
+    } catch (error) {
+      if ((error as Error).name === "AbortError") throw error;
+      throw new Error(`The preprocessed maps did not load: ${(error as Error).message}`);
+    }
+    progress.begin("Computing z-maps…", { cancellable: true });
+    return await run(cov, controller.signal, context);
   } catch (error) {
     const aborted = (error as Error).name === "AbortError";
     progress.end(aborted ? "Cancelled" : "Failed", { success: false });
     status(aborted ? "Cancelled" : (error as Error).message, !aborted);
-    setBusy(false);
     throw error;
   } finally {
-    // The controls stay disabled until scoring ends.
     signal?.removeEventListener("abort", abort);
     running = null;
     progress.stopTimer();
     progress.setCancellable(false);
-  }
-  try {
-    const file = (name: string) => new File([maps[name] as Uint8Array<ArrayBuffer>], `maps_UKB_${name}.nii`);
-    await loadMaps([...MARKERS, ...TISSUE_COVARIATES].filter((name) => maps[name]).map(file));
-  } catch (error) {
-    progress.end("Failed", { success: false });
-    status(`The preprocessed maps did not load: ${(error as Error).message}`, true);
     setBusy(false);
-    throw error;
   }
-  return guardedRun(cov, context, signal);
 }
 
 $("runButton").addEventListener("click", () => {

@@ -92,7 +92,7 @@ There is no intermediate template. VoxNorm can register ADNI subjects through an
 
 ## Maps in UK Biobank space
 
-As VoxNorm's `a05`: each marker goes through warp ∘ affine ∘ rigid with a 4th-order B-spline, is denoised in UK Biobank space (DenoiseImage, Gaussian, scaled within its own extent) and is masked by its own extent and the T1 brain mask. ISOVF is the exception, as in `a05`: it is scaled and masked by the T1 brain mask alone, not by its own extent. The tissue maps go through warp ∘ affine with Gaussian interpolation. From here, the maps are scored exactly as in maps mode.
+As VoxNorm's `a05`: each marker goes through warp ∘ affine ∘ rigid with a 4th-order B-spline, is denoised in UK Biobank space (DenoiseImage, Gaussian, scaled within its own extent) and is masked by its own extent and the T1 brain mask. ISOVF is the exception, as in `a05`: it is scaled and masked by the T1 brain mask alone, not by its own extent. The tissue maps go through warp ∘ affine with Gaussian interpolation. From here, the maps are scored with the same `scoreMap` step as the command line.
 
 ## Back to the subject's T1
 
