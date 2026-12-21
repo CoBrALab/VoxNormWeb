@@ -2,24 +2,86 @@
   "schemaVersion": 2,
   "app": "voxnormweb",
   "title": "VoxNormWeb",
-  "description": "Voxelwise normative z-score maps for DTI and NODDI maps in UK Biobank 2 mm space, against VoxNorm's models of the UK Biobank population (covariates: age, CSF and WM probability).",
+  "description": "Voxelwise normative z-score maps of DTI and NODDI microstructure from one subject's raw DWI and T1, preprocessed in the browser as VoxNorm does and scored against VoxNorm's models of the UK Biobank population (covariates: age, CSF and WM probability), then taken back to the subject's T1.",
   "defaultOperation": "zmap",
   "operations": {
     "zmap": {
       "title": "Normative z-maps",
-      "description": "Score each map against the voxel models for its marker (named in the file name: FA, MD, ICVF, ISOVF or OD) given the subject's age, sex and CSF and WM probability maps (named probCSF and probWM). ISOVF is scored only if the FA map is given too. Without ComBat models, scored at the store's most common scanner and sequence: site effects are not removed. With them (combatUrl and batch), each map is harmonized with its marker's model first and scored as voxnorm normative --combat scores it.",
+      "description": "Preprocess one session's raw DWI and T1 as the Compute z-maps button does (20 to 60 minutes; SynthSeg needs WebGPU), score its FA, MD, ICVF, ISOVF and OD maps given the subject's age and sex, and take the z-maps back to the subject's T1. The susceptibility correction is chosen from the files: B-spline PE-polar with a reverse phase-encoding image, otherwise Synb0-DisCo. Without ComBat models, scored at the store's most common scanner and sequence: site effects are not removed. With them (combatUrl and batch), each map is harmonized with its marker's model first and scored as voxnorm normative --combat scores it.",
       "mode": "batch",
       "inputs": {
-        "maps": {
+        "t1": {
           "source": "files",
           "type": "neuro:volume",
           "formats": [
             "nifti"
           ],
-          "space": "UKB-2mm",
-          "description": "FA, MD, ICVF, ISOVF or OD maps, and the probCSF and probWM maps, on the UK Biobank 2 mm grid",
-          "minimum": 3,
-          "maximum": 7
+          "description": "The T1-weighted image",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "dwi": {
+          "source": "files",
+          "type": "neuro:volume",
+          "formats": [
+            "nifti"
+          ],
+          "description": "One diffusion series",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "bval": {
+          "source": "files",
+          "type": "neuro:gradients",
+          "formats": [
+            "bval",
+            "bvals"
+          ],
+          "description": "FSL b-values of the diffusion series",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "bvec": {
+          "source": "files",
+          "type": "neuro:gradients",
+          "formats": [
+            "bvec",
+            "bvecs"
+          ],
+          "description": "FSL gradient directions of the diffusion series",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "sidecar": {
+          "source": "files",
+          "type": "neuro:metadata",
+          "formats": [
+            "json"
+          ],
+          "description": "BIDS sidecar of the diffusion series: its PhaseEncodingDirection and TotalReadoutTime",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reverse": {
+          "source": "files",
+          "type": "neuro:volume",
+          "formats": [
+            "nifti"
+          ],
+          "description": "Optional reverse phase-encoding image: a short series or a BIDS field map *_epi (its first volume is the b0)",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reverseBval": {
+          "source": "files",
+          "type": "neuro:gradients",
+          "formats": [
+            "bval",
+            "bvals"
+          ],
+          "description": "b-values of the reverse phase-encoding series, if it is one",
+          "minimum": 0,
+          "maximum": 1
         }
       },
       "parameters": {
@@ -36,6 +98,18 @@
             "male"
           ],
           "description": "Sex (required)"
+        },
+        "phaseEncodingDirection": {
+          "type": "string",
+          "enum": [
+            "i",
+            "i-",
+            "j",
+            "j-",
+            "k",
+            "k-"
+          ],
+          "description": "The DWI's phase-encoding direction (required when the sidecar has no PhaseEncodingDirection)"
         },
         "storeUrl": {
           "type": "string",
@@ -57,11 +131,11 @@
           "minimum": 1,
           "maximum": 5
         },
-        "outside": {
+        "t1": {
           "type": "neuro:volume",
           "mediaType": "application/gzip",
           "minimum": 1,
-          "maximum": 5
+          "maximum": 1
         }
       },
       "engines": [

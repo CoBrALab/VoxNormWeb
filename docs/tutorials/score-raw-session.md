@@ -4,7 +4,7 @@ In this tutorial, we will take one subject's raw diffusion and T1 scans and turn
 
 The run takes 20 to 60 minutes. Most of that time you only wait.
 
-Do the [first tutorial](score-maps.md) before this one: it shows the page and the outputs on small example data.
+The [first tutorial](score-maps.md) shows the scoring and its outputs on the command line, with small example data. It is useful, not required, before this one.
 
 ## What you need
 
@@ -17,7 +17,7 @@ Do the [first tutorial](score-maps.md) before this one: it shows the page and th
 
 ## 1. Open the page
 
-Open <https://cobralab.github.io/VoxNormWeb/>. Under **Input**, **Raw DWI and T1** is already chosen.
+Open <https://cobralab.github.io/VoxNormWeb/>. The **Input** section takes the raw scans.
 
 ## 2. Give the app the session
 

@@ -34,7 +34,7 @@ Click **Remove ComBat models**, or clear the URL.
 
 ## In automation
 
-The automation operation `zmap` takes `combatUrl` and `batch`. `batch` is required with `combatUrl`. See `apps/voxnormweb/automation.json`.
+The automation operation `zmap` takes `combatUrl` and `batch`, beside the session's raw files. `batch` is required with `combatUrl`. See `apps/voxnormweb/automation.json`.
 
 ## If the models are refused
 

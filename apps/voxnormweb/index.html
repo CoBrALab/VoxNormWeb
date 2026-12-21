@@ -10,10 +10,6 @@
       <details class="nd-sidebar-section" id="inputSection" open>
         <summary class="nd-section-title">Input</summary>
         <div class="nd-section-content">
-          <div class="nd-field" role="radiogroup" aria-label="Input type">
-            <label class="nd-check"><input type="radio" name="inputMode" id="modeRaw" value="raw" checked /> Raw DWI and T1</label>
-            <label class="nd-check"><input type="radio" name="inputMode" id="modeMaps" value="maps" /> Maps in UK Biobank space</label>
-          </div>
           <div id="rawMode">
             <label class="nd-file" id="rawDropZone">
               <input id="rawInput" type="file" data-neurodesk-input="image" data-appends multiple aria-label="Choose the T1, the DWI series with its bval, bvec and JSON, and an optional reverse phase-encoding image" />
@@ -32,30 +28,6 @@
                 <option value="k">k</option><option value="k-">k-</option>
               </select>
             </div>
-          </div>
-          <div id="mapsMode" hidden>
-          <div id="exampleControl"></div>
-          <label class="nd-file" id="dropZone">
-            <input id="imageInput" type="file" data-neurodesk-input="image" data-appends multiple aria-label="Choose DTI or NODDI maps and the CSF and WM probability maps" />
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Drop FA, MD, ICVF, ISOVF or OD maps, and the probCSF and probWM maps (NIfTI)</span>
-          </label>
-          <p class="nd-hint">All maps in UK Biobank 2 mm space; probCSF and probWM are required. <span class="nd-info-icon" tabindex="0" aria-label="About the input maps">i<span class="nd-info-tooltip">The CSF and white-matter probability maps (SynthSeg) are required: the models use them as covariates. ISOVF also needs the FA map.</span></span></p>
-          <p class="nd-message warning" id="siteWarning">Site effects are not removed: site differences appear in the z-scores. <span class="nd-info-icon" tabindex="0" aria-label="About site effects">i<span class="nd-info-tooltip">Maps are scored as if acquired on the UK Biobank scanner and sequence, so differences between your site and UK Biobank appear in the z-scores. ComBat models, under Normative models, remove them.</span></span></p>
-          <p class="nd-message" id="combatNote" hidden></p>
-          <div id="mapList"></div>
-          <div class="nd-field">
-            <label for="backgroundInput">Background image <small>optional</small>
-              <span class="nd-info-icon" tabindex="0" aria-label="About the background image">i<span class="nd-info-tooltip">A T1-weighted or FLAIR image registered to UK Biobank space, at any resolution. For display only: it does not change the z-maps. Over it, each voxel's opacity grows with |z| and is full from the colour limit (±|z| in the viewer toolbar, 3 by default), or, with "From |z|" in the viewer toolbar off, is set by the Overlay slider. The app checks that the image covers the maps' field of view, not that it is registered.</span></span>
-            </label>
-            <label class="nd-file" id="backgroundDrop">
-              <input id="backgroundInput" type="file" data-neurodesk-input="image" multiple aria-label="Choose a T1-weighted or FLAIR background image" />
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span>Drop a T1 or FLAIR in UK Biobank space</span>
-            </label>
-            <p id="backgroundInfo" class="nd-file-info" hidden></p>
-            <button id="clearBackgroundButton" class="nd-btn nd-btn-secondary" type="button" hidden>Remove background</button>
-          </div>
           </div>
         </div>
       </details>
@@ -104,7 +76,7 @@
         <div class="nd-section-content">
           <div class="nd-field">
             <label for="age">Age <small>years</small>
-              <span class="nd-info-icon" tabindex="0" aria-label="About age">i<span class="nd-info-tooltip">The models were trained on ages of about 45 to 82. An age outside a voxel's training range is scored at the range's nearest end, never extrapolated; the log says at how many voxels, and the out-of-range masks show where.</span></span>
+              <span class="nd-info-icon" tabindex="0" aria-label="About age">i<span class="nd-info-tooltip">The models were trained on ages of about 45 to 82. An age outside a voxel's training range is scored at the range's nearest end, never extrapolated; the log says at how many voxels.</span></span>
             </label>
             <input id="age" type="number" min="0" max="120" step="0.1" required />
           </div>
@@ -172,18 +144,16 @@
     <template id="aboutContent">
       <p>VoxNormWeb scores one person's diffusion microstructure against voxelwise normative models of the UK Biobank population. For every voxel it reports a z-score: how far the person's value lies from what the model expects for their age, sex and, at that voxel, their CSF and white-matter probabilities.</p>
       <p><strong>Models.</strong> VoxNorm's voxelwise normative models of the UK Biobank population: Bayesian linear regression with a sinh-arcsinh likelihood warp and covariate-dependent noise (PCNtoolkit 1.4.0, fork gdevenyi/PCNToolkit@4219457, not released). The covariates are age and the log of the SynthSeg CSF and white-matter probabilities (cubic B-splines; each voxel uses the ones that improved its fit). Sex, scanner and sequence are batch effects. Markers: FA and MD (DTI), ICVF, ISOVF and OD (NODDI), on the UK Biobank 2 mm template grid (97×115×97).</p>
-      <p><strong>Inputs.</strong> Either raw data, or maps already registered to that grid and processed as in VoxNorm, plus the subject's CSF and WM probability maps on the same grid. The app checks the maps' grid and refuses other images.</p>
-      <p><strong>Raw data.</strong> A DWI series with its .bval, .bvec and BIDS sidecar, a T1-weighted image, and optionally a reverse phase-encoding image (a second, shorter series or a BIDS field map *_epi). The app follows VoxNorm's preprocessing in this browser: SynthStrip, N4, denoising and SynthSeg on the T1; the susceptibility field from B-spline PE-polar with the reverse image, otherwise from Synb0-DisCo with the T1 (its network makes an undistorted b0, which B-spline PE-polar estimates the field against); eddy currents and motion with shoreline; DTI and NODDI fits; and greedy registration to the UK Biobank template, which ships with the app. It then scores the maps as above and takes the z-maps back to the subject's T1 (see Output). SynthSeg needs WebGPU; on a GPU that allows smaller buffers, it runs on a crop around the brain, and a brain too large even for that is refused right after SynthStrip. A run takes about 20 to 60 minutes.</p>
+      <p><strong>Raw data.</strong> A DWI series with its .bval, .bvec and BIDS sidecar, a T1-weighted image, and optionally a reverse phase-encoding image (a second, shorter series or a BIDS field map *_epi). The app follows VoxNorm's preprocessing in this browser: SynthStrip, N4, denoising and SynthSeg on the T1; the susceptibility field from B-spline PE-polar with the reverse image, otherwise from Synb0-DisCo with the T1 (its network makes an undistorted b0, which B-spline PE-polar estimates the field against); eddy currents and motion with shoreline; DTI and NODDI fits; and greedy registration to the UK Biobank template, which ships with the app. It then scores the maps, with the subject's CSF and WM probability maps from SynthSeg as covariates, and takes the z-maps back to the subject's T1 (see Output). SynthSeg needs WebGPU; on a GPU that allows smaller buffers, it runs on a crop around the brain, and a brain too large even for that is refused right after SynthStrip. A run takes about 20 to 60 minutes.</p>
       <p><strong>Site.</strong> The subject is scored as VoxNorm's apply mode scores a site its models have never seen: at their sex, and at the models' most common scanner and sequence (cheadle, UKB). Site effects are not removed, so differences between your scanner or protocol and UK Biobank's show up in the z-scores.</p>
-      <p><strong>Never extrapolated.</strong> Where the age or a tissue probability is outside a voxel's training range, it is scored at the range's nearest end, as VoxNorm does. The log says at how many voxels; each marker's out-of-range mask (1 age, 2 CSF, 4 WM, summed) shows where. In the viewer, Hide clamped (toolbar) hides the voxels of the shown marker where the CSF or WM probability was clamped, for display only (raw data: where more than half of the view voxel comes from clamped voxels), and the location line names the tissue clamped under the crosshair.</p>
-      <p><strong>Output, raw data.</strong> The z-maps are taken back from UK Biobank space to the subject's T1, through the inverse of the registration (affine and deformable). The viewer shows them on the subject's T1 turned and moved (not stretched) into UK Biobank orientation, so the brain keeps its own shape and size; the location line gives the true z of the UK Biobank voxel under the crosshair. The downloads are in the subject's native space and open together in any viewer with no transform: each z-map at 2 mm on the T1's orientation and extent (B-spline, zero outside the scored region), and the processed T1 (bias-corrected, denoised, intensities scaled 0 to 100) on its own grid.</p>
-      <p><strong>Output, maps.</strong> One z-map per input map, on the input's grid, marked as a z-score image (NIfTI intent 5), and its out-of-range mask. Voxels without a model, where the input is 0 or not a number, or where either tissue probability is −10⁻⁶ or less or not a number (so it has no log), are written as 0, as are ISOVF voxels where FA is 0 or not a number (outside the diffusion field of view); the viewer leaves them transparent and its readout says "not scored".</p>
-      <p><strong>Display.</strong> Colour saturates at |z| = 3 by default; the ±|z| box in the viewer toolbar sets this limit (0.5–20) for display only, and the downloaded z-maps keep their values. Optionally, a T1-weighted or FLAIR image registered to UK Biobank space, at any resolution, can be shown under the z-map. Over it, each voxel's opacity is |z| divided by the colour limit by default, full from the limit on, so near-normal voxels let the anatomy show through; turning off "From |z|" in the viewer toolbar gives every scored voxel one opacity, set with the Overlay slider. Unscored voxels stay transparent either way. The background is for display only and does not change the z-maps.</p>
-      <p><strong>Interpolation.</strong> The viewer draws the z-map smoothly interpolated between its 2 mm voxels (onto the background's grid, when there is one), so colours blend at voxel edges and between neighbouring voxels of opposite sign. The location line under the viewer gives the true z of the 2 mm voxel under the crosshair.</p>
+      <p><strong>Never extrapolated.</strong> Where the age or a tissue probability is outside a voxel's training range, it is scored at the range's nearest end, as VoxNorm does. The log says at how many voxels. In the viewer, Hide clamped (toolbar) hides the voxels of the shown marker where the CSF or WM probability was clamped, for display only (where more than half of the view voxel comes from clamped voxels), and the location line names the tissue clamped under the crosshair.</p>
+      <p><strong>Output.</strong> The z-maps are taken back from UK Biobank space to the subject's T1, through the inverse of the registration (affine and deformable). The viewer shows them on the subject's T1 turned and moved (not stretched) into UK Biobank orientation, so the brain keeps its own shape and size; the location line gives the true z of the UK Biobank voxel under the crosshair. The downloads are in the subject's native space and open together in any viewer with no transform: each z-map at 2 mm on the T1's orientation and extent (B-spline, zero outside the scored region), and the processed T1 (bias-corrected, denoised, intensities scaled 0 to 100) on its own grid.</p>
+      <p><strong>Display.</strong> Colour saturates at |z| = 3 by default; the ±|z| box in the viewer toolbar sets this limit (0.5–20) for display only, and the downloaded z-maps keep their values. The z-map is shown over the subject's T1. Over it, each voxel's opacity is |z| divided by the colour limit by default, full from the limit on, so near-normal voxels let the anatomy show through; turning off "From |z|" in the viewer toolbar gives every scored voxel one opacity, set with the Overlay slider. Unscored voxels stay transparent either way.</p>
+      <p><strong>Interpolation.</strong> The viewer draws the z-map smoothly interpolated between its 2 mm voxels (onto the T1's grid), so colours blend at voxel edges and between neighbouring voxels of opposite sign. The location line under the viewer gives the true z of the 2 mm voxel under the crosshair.</p>
       <p><strong>Accuracy.</strong> Computed in double precision on the CPU. On real subjects the z-maps match VoxNorm's own apply-mode z-maps voxel for voxel (largest difference 0 in float32), and the arithmetic matches VoxNorm on its fits to simulated data to better than 1e-12.</p>
     </template>
     <template id="privacyContent">
-      <p>Your images and maps are processed locally in this browser and are never uploaded. The only network traffic is downloading the model store and any ComBat models given by URL (and the example, if you choose one) and, for raw data, the pinned SynthStrip and SynthSeg models from Hugging Face, cached in this browser after the first run. A store at a pinned, immutable address is cached in this browser for later visits; Normative models has a button to clear that cache.</p>
+      <p>Your images are processed locally in this browser and are never uploaded. The only network traffic is downloading the model store, any ComBat models given by URL, and the pinned SynthStrip and SynthSeg models from Hugging Face, cached in this browser after the first run. A store at a pinned, immutable address is cached in this browser for later visits; Normative models has a button to clear that cache.</p>
     </template>
 
     <script type="module" src="/src/main.ts"></script>

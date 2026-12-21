@@ -49,17 +49,16 @@ The e2e command builds the app first. With `NEURODESK_E2E_PREBUILT=1`, it uses `
 | Spec | Checks | Needs |
 |---|---|---|
 | `smoke.spec.js` | the page loads, isolated, with its controls | nothing |
-| `synthetic.spec.js` | the whole maps-mode UI on a generated store: z-maps and masks against the kernel, display, errors | nothing |
-| `combat.spec.js` | ComBat models in the UI on a generated store | nothing |
-| `app.spec.js` | a whole session through the UI, all five markers, against VoxNorm's z-maps | `NMZARR_STORE`, `VOXNORMWEB_E2E_DIR` |
+| `synthetic.spec.js` | the whole UI on a generated store, with the preprocessing skipped ([`?preprocessed`](../how-to/set-threads-and-testing-settings.md#skip-the-preprocessing-testing-only)): native z-maps against the kernel, the readout, display, errors, automation | nothing |
+| `combat.spec.js` | ComBat models in the UI on a generated store, the preprocessing skipped as above | nothing |
 | `raw.spec.js` | a whole raw session through the UI | `VOXNORMWEB_RAW_SESSION`, `VOXNORMWEB_RAW_AGE`, `VOXNORMWEB_RAW_SEX`, `NMZARR_STORE`; WebGPU |
 
 ## Variables
 
 | Variable | Used by | Value |
 |---|---|---|
-| `NMZARR_STORE` | package tests, `app.spec.js`, `raw.spec.js`, validation scripts | a local nmzarr 0.3 store folder (`models_v03.zarr`) |
-| `VOXNORMWEB_E2E_DIR` | `cli.test.js`, `end-to-end.test.js`, `app.spec.js` | the output folder of `packages/voxnormweb/validation/applyukb_reference.sh`: VoxNorm's own `--mode apply` z-maps, one session at a time |
+| `NMZARR_STORE` | package tests, `raw.spec.js`, validation scripts | a local nmzarr 0.3 store folder (`models_v03.zarr`) |
+| `VOXNORMWEB_E2E_DIR` | `cli.test.js`, `end-to-end.test.js` | the output folder of `packages/voxnormweb/validation/applyukb_reference.sh`: VoxNorm's own `--mode apply` z-maps, one session at a time |
 | `VOXNORMWEB_E2E_SESSIONS` | `end-to-end.test.js` | how many reference sessions to check; default 3 |
 | `VOXNORMWEB_TEMPLATE_NIFTI` | `subject-image.test.js` | a UK Biobank 2 mm template NIfTI |
 | `VOXNORMWEB_RAW_SESSION` | `raw.spec.js` | a BIDS session folder (with `anat/` and `dwi/`) |

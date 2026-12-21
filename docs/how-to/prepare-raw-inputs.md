@@ -1,6 +1,6 @@
 # How to prepare raw inputs
 
-This guide shows you how to give the app's raw mode (**Raw DWI and T1**) the files it needs for one session, and how to check them before a run of 20 to 60 minutes. The full rules are in [Inputs and outputs](../reference/inputs-outputs.md#raw-mode-inputs).
+This guide shows you how to give the app the files it needs for one session, and how to check them before a run of 20 to 60 minutes. The full rules are in [Inputs and outputs](../reference/inputs-outputs.md#raw-data-inputs).
 
 ## Gather the files
 

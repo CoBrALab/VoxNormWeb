@@ -7,7 +7,7 @@ This guide is for people who change the code or the docs: how to set up, how a c
 You need:
 
 - Git, and Node 22.12 or later with corepack. pnpm 11.7 is pinned in `package.json`; corepack installs it.
-- For raw mode's WebAssembly (shoreline, B-spline PE-polar and threaded greedy, which upstream does not commit): Rust with the `nightly-2025-11-15` toolchain, its `rust-src` component and the `wasm32-unknown-unknown` target, and `wasm-pack` 0.13.1, `wasm-opt` and `wasm-bindgen-cli`. `pnpm dev` and `pnpm build` build them whenever their `wasm/` folders are missing, so on a fresh clone both need Rust, in maps mode too. The deploy workflow (`.github/workflows/deploy-pages.yml`) installs the same versions. Without Rust, `pnpm test`, the package and the command line still work; to run the app, copy those three `wasm/` folders (`vendor/webapps/packages/{shoreline,pepolar,greedy}/wasm`) from a checkout that has them.
+- For raw mode's WebAssembly (shoreline, B-spline PE-polar and threaded greedy, which upstream does not commit): Rust with the `nightly-2025-11-15` toolchain, its `rust-src` component and the `wasm32-unknown-unknown` target, and `wasm-pack` 0.13.1, `wasm-opt` and `wasm-bindgen-cli`. `pnpm dev` and `pnpm build` build them whenever their `wasm/` folders are missing, so on a fresh clone both need Rust. The deploy workflow (`.github/workflows/deploy-pages.yml`) installs the same versions. Without Rust, `pnpm test`, the package and the command line still work; to run the app, copy those three `wasm/` folders (`vendor/webapps/packages/{shoreline,pepolar,greedy}/wasm`) from a checkout that has them.
 
 Then:
 

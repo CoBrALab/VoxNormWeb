@@ -10,7 +10,7 @@ The tissue step (SynthSeg) runs on the GPU through WebGPU.
 
 - Use a recent Chrome or Edge on a desktop or laptop computer.
 - In Chrome, open `chrome://gpu` and check that WebGPU is listed as hardware accelerated. If it is disabled, update the graphics driver, or turn on hardware acceleration in the browser's settings.
-- If you have the maps already, use **Maps in UK Biobank space** instead: it needs no GPU.
+- If you have the maps in UK Biobank space already, score them with the [command line](../reference/command-line.md): it needs no GPU.
 
 ### "Preprocessing needs a cross-origin isolated page…"
 
@@ -48,27 +48,17 @@ The series supports DTI only. The app makes FA and MD and scores them, and makes
 - Other heavy tabs or programs slow the run down.
 - Without a reverse image, the Synb0-DisCo field takes a few minutes more, and Synb0-DisCo first downloads its model files (about 400 MB, kept in the browser's cache).
 
-## Maps mode
+## Scoring the maps
+
+These come from scoring the maps in UK Biobank space, in the app or on the command line.
 
 ### "…: not on the 97×115×97 template grid at … mm; …"
 
-The map is not on the UK Biobank 2 mm grid that the store's models live on. The maps must be resampled to that grid, as VoxNorm's `maps_ukb_space` outputs are. Any axis order or direction of the same grid is fine. If you have raw data, use **Raw DWI and T1**.
-
-### "… map(s) loaded · add the CSF probability and WM probability maps" (and **Compute z-maps** stays disabled)
-
-Both tissue maps are required. Add the subject's SynthSeg `probCSF` and `probWM` maps on the same grid. If a file is there but not recognized, the status line also says `choose what … map(s) are`: choose its role in the list next to its name.
-
-### "Same marker or tissue twice; set to "Not used": …"
-
-Two files got the same role. Choose the right role for each in the list next to its name.
-
-### "ISOVF needs the FA map…"
-
-ISOVF is scored only where FA is a number other than 0. Add the FA map of the same session.
+The map is not on the UK Biobank 2 mm grid that the store's models live on. On the command line, the maps must be resampled to that grid, as VoxNorm's `maps_ukb_space` outputs are; any axis order or direction of the same grid is fine. In the app, the preprocessing makes the maps on the template's grid, so the store is on another grid: check that it is a store of VoxNorm's UK Biobank models.
 
 ### "…: no voxel could be scored (…)"
 
-No voxel had a model, a value and a finite log of both tissue probabilities. The message says which. Check that the map and the tissue maps belong to the same subject and grid, and that the tissue maps are probabilities from 0 to 1.
+No voxel had a model, a value and a finite log of both tissue probabilities. The message says which. On the command line, check that the map and the tissue maps belong to the same subject and grid, and that the tissue maps are probabilities from 0 to 1.
 
 ## Model store and ComBat models
 

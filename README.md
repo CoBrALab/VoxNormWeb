@@ -1,11 +1,11 @@
 # VoxNormWeb
 
-VoxNormWeb scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against the voxelwise normative models of the UK Biobank population trained in [VoxNorm](https://github.com/CoBrALab/VoxNorm), and writes a z-score map for each. It starts from raw DWI and T1 scans, or from maps already in UK Biobank space.
+VoxNormWeb scores one person's diffusion microstructure maps (FA and MD from DTI; ICVF, ISOVF and OD from NODDI) against the voxelwise normative models of the UK Biobank population trained in [VoxNorm](https://github.com/CoBrALab/VoxNorm), and writes a z-score map for each.
 
-- **In the browser:** <https://cobralab.github.io/VoxNormWeb/>. Everything runs on your computer; nothing you give it is uploaded.
-- **On the command line:** `voxnormweb`, in [`packages/voxnormweb`](packages/voxnormweb/README.md).
+- **In the browser**, from raw DWI and T1 scans: <https://cobralab.github.io/VoxNormWeb/>. Everything runs on your computer; nothing you give it is uploaded.
+- **On the command line**, from maps already in UK Biobank space: `voxnormweb`, in [`packages/voxnormweb`](packages/voxnormweb/README.md).
 
-The z-scores match VoxNorm's own `--mode apply` z-maps voxel for voxel. Raw mode reproduces VoxNorm's preprocessing with tools that run in the browser; how close it comes is on the [results page](docs/results.md).
+The z-scores match VoxNorm's own `--mode apply` z-maps voxel for voxel. The app reproduces VoxNorm's preprocessing with tools that run in the browser; how close it comes is on the [results page](docs/results.md).
 
 There is no public model store yet: the UK Biobank-derived store is not cleared for redistribution. Until it is, you need your own copy.
 
@@ -13,7 +13,7 @@ There is no public model store yet: the UK Biobank-derived store is not cleared 
 
 All of it is in [docs/](docs/README.md). To start:
 
-- [Tutorial: score your first maps](docs/tutorials/score-maps.md), with example data anyone can make.
+- [Tutorial: score your first maps on the command line](docs/tutorials/score-maps.md), with example data anyone can make.
 - [Tutorial: score a raw session](docs/tutorials/score-raw-session.md).
 - [How-to guides](docs/README.md#how-to-guides), [reference](docs/README.md#reference) and [explanation](docs/README.md#explanation).
 - [CONTRIBUTING.md](CONTRIBUTING.md) to change the code.

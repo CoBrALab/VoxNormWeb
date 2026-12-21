@@ -4,7 +4,7 @@ The science of the VoxNormWeb web app: it reads the model store, computes the fl
 
 ## Command line
 
-`voxnormweb` scores maps the way the web app does, and writes the same files:
+`voxnormweb` scores maps already in UK Biobank space with the same float64 kernel the web app uses, writing UK Biobank-space z-maps and out-of-range masks:
 
 ```bash
 voxnormweb --store models_v03.zarr --age 72 --sex female \

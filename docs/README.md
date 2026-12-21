@@ -1,12 +1,12 @@
 # VoxNormWeb documentation
 
-VoxNormWeb scores one person's diffusion microstructure maps (FA, MD, ICVF, ISOVF, OD) against voxelwise normative models of the UK Biobank population, in the browser or on the command line. These pages are organized by what you want to do.
+VoxNormWeb scores one person's diffusion microstructure maps (FA, MD, ICVF, ISOVF, OD) against voxelwise normative models of the UK Biobank population: in the browser from raw DWI and T1 scans, or on the command line from maps already in UK Biobank space. These pages are organized by what you want to do.
 
 ## If you are new
 
 Start with the tutorials. They take you through a whole run, step by step.
 
-- [Tutorial: score your first maps](tutorials/score-maps.md), with example data anyone can make: the command line, then the web app (15 minutes).
+- [Tutorial: score your first maps on the command line](tutorials/score-maps.md), with example data anyone can make (10 minutes).
 - [Tutorial: score a raw session](tutorials/score-raw-session.md), from a T1 and a diffusion series to z-maps on the subject's T1 (about an hour, mostly waiting).
 
 ## How-to guides
@@ -16,7 +16,7 @@ For when you know what you want to do.
 - [Prepare raw inputs](how-to/prepare-raw-inputs.md): file names, the phase-encoding direction, a reverse phase-encoding image.
 - [Choose and serve a model store](how-to/serve-model-store.md): a local folder, `serve-store.mjs`, a web host, the cache.
 - [Harmonize with ComBat models](how-to/use-combat-models.md).
-- [Read the outputs](how-to/read-outputs.md): z-maps, out-of-range masks, native-space downloads, the viewer's controls.
+- [Read the outputs](how-to/read-outputs.md): z-maps, native-space downloads, the command line's out-of-range masks, the viewer's controls.
 - [Score many subjects on the command line](how-to/batch-command-line.md).
 - [Set the threads and the testing settings](how-to/set-threads-and-testing-settings.md).
 - [Troubleshooting](how-to/troubleshoot.md).
@@ -46,6 +46,7 @@ Background, design and reasons.
   - [ADR-0003](../apps/voxnormweb/docs/adr/0003-cpu-f64-only-gpu-retired.md): one float64 kernel on the CPU; the WebGPU predictor is retired.
   - [ADR-0004](../apps/voxnormweb/docs/adr/0004-synb0-preprocessed-t1-alongside-synthseg.md): Synb0-DisCo gets the preprocessed T1 with MindGrab's mask, and runs alongside SynthSeg.
   - [ADR-0005](../apps/voxnormweb/docs/adr/0005-syn-sdc-removed.md): SyN-SDC is removed; without a reverse image the field comes from Synb0-DisCo only.
+  - [ADR-0006](../apps/voxnormweb/docs/adr/0006-raw-input-only-web-app.md): the web app takes raw DWI and T1 only; UKB-space maps are scored on the command line.
 
 ## Results
 

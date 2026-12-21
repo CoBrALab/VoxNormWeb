@@ -166,6 +166,7 @@ A small store with random parameters, maps and ComBat models on its grid, for te
 | `syntheticModel({ shape?, seed?, markers? })` | A model on a small grid (12 × 14 × 12 by default) |
 | `writeSyntheticStore(dir, model)` | Writes it as an nmzarr 0.3 store folder, sharded and compressed like the real store |
 | `syntheticMap(model, marker, seed?, layout?)`, `syntheticTissue(model, seed?, layout?)` | Maps and tissue maps on its grid, in RAS, MINC or LAS layout |
+| `syntheticNative(model)` | Identity registration inputs (`t1`, `t1Mask`, `affine`, `warpInverse`, `ukb`) on `model`'s grid, for `?preprocessed` tests |
 | `syntheticParams(model, marker)` | The models of one marker as the store reader gives them |
 | `syntheticCombatModel(…)`, `writeSyntheticCombat(…)` | ComBat models on its grid |
 | `makeNifti`, `npyBytes`, `npzBytes`, `random`, `storeVoxelAt` | Helpers |

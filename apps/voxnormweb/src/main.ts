@@ -1,5 +1,5 @@
-// VoxNormWeb: maps in, z-maps out. The interface comes from the shared
-// workspace vocabulary; the science is in @neurodesk/voxnormweb
+// VoxNormWeb: raw DWI and T1 in, z-maps on the subject's T1 out. The interface comes from the
+// shared workspace vocabulary; the science is in @neurodesk/voxnormweb
 // (packages/voxnormweb, shared with the command line; see docs/GLOSSARY.md
 // and docs/adr/).
 import "@neurodesk/webapp-components/styles/imaging-workspace.css";
@@ -8,7 +8,6 @@ import {
   bindFileDrop,
   bindInfoTooltips,
   createConsole,
-  createExampleSelector,
   createInfoDialog,
   createResultList,
   createViewerToolbar,
@@ -23,7 +22,6 @@ import {
   TISSUE_COVARIATES,
   clampingSummary,
   displayNifti,
-  fieldOfViewOverlap,
   filesDirectory,
   gridMapping,
   guessRole,
@@ -31,7 +29,6 @@ import {
   levelsText,
   loadCombatModel,
   NothingScoredError,
-  outsideFileName,
   loadSubjectMap,
   openModelStore,
   parseCovariates,
@@ -54,8 +51,7 @@ import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RA
 import { cachingFetch, clearModelCache, pruneOldCaches } from "./model-store/persistent-cache.ts";
 import { createZViewer } from "./viewer.ts";
 import { acquisitionFromSidecar, addRawFiles, defaultCorrection, missingForRun, sortRawFiles, type Correction, type RawFiles } from "./raw/inputs.ts";
-import { loadTemplates, runNativeWorker, runRawWorker, type NativeInputs } from "./raw/pipeline.ts";
-import examples from "../examples.json";
+import { loadPreprocessed, loadTemplates, preprocessedFolder, runNativeWorker, runRawWorker, type NativeInputs, type RawResult } from "./raw/pipeline.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -116,9 +112,8 @@ const info = createInfoDialog();
 $("aboutBtn").onclick = () => info.open(`About ${APP.title}`, $("aboutContent"));
 $("privacyBtn").onclick = () => info.open("Privacy", $("privacyContent"));
 
-/** What a loaded map is used as: a marker to score, a tissue covariate, or nothing. */
+/** What a preprocessed map is used as: a marker to score, a tissue covariate, or nothing. */
 type Role = Marker | TissueCovariate;
-const isTissue = (role: Role | null): role is TissueCovariate => (TISSUE_COVARIATES as readonly string[]).includes(role ?? "");
 const TISSUE_LABELS: Record<TissueCovariate, string> = { probCSF: "CSF probability", probWM: "WM probability" };
 
 interface InputMap {
@@ -128,8 +123,8 @@ interface InputMap {
   /** Why the map cannot be used with the open store, if it cannot. */
   problem?: string;
 }
-/** A download-only row: an out-of-range mask, or a raw run's processed T1. */
-interface MaskOutput {
+/** A download-only row: a raw run's processed T1. */
+interface DownloadOutput {
   [key: string]: unknown;
   description: string;
   file: File;
@@ -159,17 +154,15 @@ interface ZmapOutput {
 
 let inputs: InputMap[] = [];
 let outputs: Record<string, ZmapOutput> = {};
-let masks: Record<string, MaskOutput> = {};
-/** Download-only rows after the z-maps (a raw run's processed T1). */
-let downloads: Record<string, MaskOutput> = {};
+/** Download-only rows after the z-maps (the processed T1). */
+let downloads: Record<string, DownloadOutput> = {};
 let store: ModelStore | null = null;
 /** A store served over HTTP, read through the persistent cache. */
 const urlSource = (url: string): StoreSource => ({ kind: "url", url, fetch: cachingFetch() });
 let storeSource: StoreSource | null = DEFAULT_STORE_URL ? urlSource(DEFAULT_STORE_URL) : null;
 let running: AbortController | null = null;
+/** The subject's T1 a run shows its z-maps on: in UKB orientation but not registered to UKB space. */
 let background: (BackgroundImage & { file: File }) | null = null;
-/** The subject's T1 a raw run shows its z-maps on: in UKB orientation but not registered to UKB space. */
-let rawViewBackground: (BackgroundImage & { file: File }) | null = null;
 let shownMarker: string | null = null;
 /** |z| where the viewer's colour saturates, from the toolbar's ±|z| box. */
 let zLimit = Z_DISPLAY_LIMIT;
@@ -268,7 +261,7 @@ const markerInputs = () => inputs.filter((i): i is InputMap & { role: Marker } =
 const tissueInput = (name: TissueCovariate) => inputs.find((i) => i.role === name);
 
 function refreshActions() {
-  const inputsReady = rawMode() ? rawMissing().length === 0 && rawThreads() !== null : markerInputs().length > 0 && TISSUE_COVARIATES.every(tissueInput);
+  const inputsReady = rawMissing().length === 0 && rawThreads() !== null;
   // ComBat models, when given, need the scan's batch, and must be read before a run starts.
   const combatReady = !combatLoading && !combatFailed && (!combat || (combatBatch() !== "" && !combatBatchProblem()));
   const ready = !running && storeSource && uiCovariates() && inputsReady && combatReady;
@@ -277,31 +270,25 @@ function refreshActions() {
 
 /** While scoring, nothing that feeds the run may change. */
 function setBusy(busy: boolean) {
-  for (const id of ["imageInput", "backgroundInput", "clearBackgroundButton", "storeFolder", "storeUrl", "age", "sex", "clearCacheButton",
-    "modeRaw", "modeMaps", "rawInput", "clearRawButton", "peDirection", "correction", "threads",
+  for (const id of ["storeFolder", "storeUrl", "age", "sex", "clearCacheButton",
+    "rawInput", "clearRawButton", "peDirection", "correction", "threads",
     "combatUrl", "combatFolder", "combatBatch", "clearCombatButton"]) ($(id) as HTMLInputElement).disabled = busy;
-  for (const select of $("mapList").querySelectorAll("select")) select.disabled = busy;
-  exampleControl.setDisabled(busy);
   refreshActions();
 }
 
-const results = createResultList<ZmapOutput | MaskOutput>({
+const results = createResultList<ZmapOutput | DownloadOutput>({
   element: $("resultList"),
   onView: (stage) => void showOutput(stage),
   onDownload: (_stage, result) => result && downloadFile(result.file),
 });
 
-/** The z-maps, each followed by its out-of-range mask, then the other downloads. */
+/** The z-maps, then the other downloads. */
 function renderResults(order: string[] = Object.keys(outputs)) {
-  const rows: Record<string, ZmapOutput | MaskOutput> = {};
+  const rows: Record<string, ZmapOutput | DownloadOutput> = {};
   const stages: string[] = [];
   for (const marker of order) {
     rows[marker] = outputs[marker];
     stages.push(marker);
-    if (masks[marker]) {
-      rows[`${marker}-outside`] = masks[marker];
-      stages.push(`${marker}-outside`);
-    }
   }
   for (const [key, row] of Object.entries(downloads)) {
     rows[key] = row;
@@ -317,11 +304,6 @@ function renderResults(order: string[] = Object.keys(outputs)) {
 async function showOutput(marker: string, logged = true) {
   const output = outputs[marker];
   if (!output) return;
-  const mismatch = background && backgroundProblem(background, output.header);
-  if (mismatch) {
-    setBackground(null);
-    status(mismatch, true);
-  }
   shownMarker = marker;
   await viewer.show({ ...output.views({ limit: zLimit, hideCsf: hideCsf(), hideClamped: hideClamped() }), background: background?.file, limit: zLimit }, (mm) => {
     const voxel = output.locate(mm);
@@ -337,7 +319,7 @@ async function showOutput(marker: string, logged = true) {
     return `${where} · ${Number.isFinite(value) ? `${marker} z = ${value.toFixed(3)}${clamped}${hidden}` : `${marker} not scored`}`;
   });
   $("emptyState").hidden = true;
-  if (!mismatch) (logged ? status : showStatus)(showingText(marker));
+  (logged ? status : showStatus)(showingText(marker));
 }
 
 function showingText(marker: string): string {
@@ -368,162 +350,40 @@ function applyOverlayStyle() {
     .catch((error) => status(`Viewer: ${(error as Error).message}`, true));
 }
 
-/** Least share of the z-map's field of view a background must cover. */
-const MIN_BACKGROUND_OVERLAP = 0.5;
-
-/** Why a background cannot sit under a z-map on `header`'s grid, if it cannot. */
-function backgroundProblem(image: BackgroundImage, header: SubjectMap["header"]): string | undefined {
-  const overlap = fieldOfViewOverlap(image.header, header);
-  if (overlap >= MIN_BACKGROUND_OVERLAP) return undefined;
-  return `${image.name}: its field of view covers only ${Math.round(100 * overlap)}% of the z-map grid; is it in UK Biobank space?`;
-}
-
 function setBackground(image: (BackgroundImage & { file: File }) | null) {
   background = image;
-  $("backgroundInfo").hidden = !image;
-  $("backgroundInfo").textContent = image ? `${image.name} · ${image.header.nx}×${image.header.ny}×${image.header.nz} at ${image.header.voxelSize.map((v) => Number(v.toFixed(2))).join("×")} mm` : "";
-  $("clearBackgroundButton").hidden = !image;
   applyOverlayStyle();
 }
 
-/**
- * Show what there is: the shown z-map, else (raw mode) the subject's T1 as uploaded, else (maps
- * mode) the background alone, else nothing.
- */
+/** Show what there is: the shown z-map, else the subject's T1 as uploaded, else nothing. */
 async function redisplay() {
   if (shownMarker && outputs[shownMarker]) return showOutput(shownMarker);
-  const t1 = rawMode() ? rawFiles?.t1 ?? null : null;
-  const image = rawMode() ? t1 : background?.file;
-  if (!image) {
+  const t1 = rawFiles?.t1 ?? null;
+  if (!t1) {
     await viewer.show({}, null);
     $("emptyState").hidden = false;
     return;
   }
-  await viewer.show({ background: image }, null);
+  await viewer.show({ background: t1 }, null);
   $("emptyState").hidden = true;
-  if (t1) status(`T1 ${t1.name} shown as uploaded · compute z-maps to see them on it`);
-  else status(`Background ${background!.name} loaded · compute z-maps to draw them over it`);
-}
-
-/** Read a background image; the first file is used. */
-async function loadBackground(files: File[]) {
-  if (running) throw new Error("Wait for the current run to finish, or cancel it.");
-  const [file] = files;
-  const image = { ...(await readBackground(file.name, file)), file };
-  const reference = (shownMarker && outputs[shownMarker]?.header) || inputs[0]?.map.header;
-  const problem = reference && backgroundProblem(image, reference);
-  if (problem) throw new Error(problem);
-  setBackground(image);
-  await redisplay();
-  if (files.length > 1) status(`Background: using ${file.name}; ignored ${files.slice(1).map((f) => f.name).join(", ")}`, true);
-}
-
-function renderMapList() {
-  const list = $("mapList");
-  list.replaceChildren(
-    ...inputs.map((input, index) => {
-      const field = document.createElement("div");
-      field.className = "nd-field";
-      const label = document.createElement("label");
-      label.htmlFor = `marker-${index}`;
-      label.textContent = input.file.name;
-      const select = document.createElement("select");
-      select.id = `marker-${index}`;
-      select.append(new Option("Not used", ""), ...MARKERS.map((m) => new Option(m, m)), ...TISSUE_COVARIATES.map((t) => new Option(`${TISSUE_LABELS[t]} (covariate)`, t)));
-      select.value = input.role ?? "";
-      select.disabled = Boolean(running);
-      select.onchange = () => {
-        const role = isMarker(select.value) || isTissue(select.value as Role) ? (select.value as Role) : null;
-        // One map per role: choosing a role takes it from any other map.
-        for (const other of inputs) if (other !== input && role && other.role === role) other.role = null;
-        input.role = role;
-        renderMapList();
-        refreshActions();
-      };
-      field.append(label, select);
-      if (input.problem) {
-        const message = document.createElement("p");
-        message.className = "nd-message warning";
-        message.id = `marker-${index}-problem`;
-        message.textContent = input.problem;
-        select.setAttribute("aria-describedby", message.id);
-        field.append(message);
-      }
-      return field;
-    }),
-  );
-  $("dropZone").classList.toggle("has-files", inputs.length > 0);
-}
-
-/** Tell the page drop which files the list holds now, so Undo restores it as it was. */
-function reportFiles() {
-  $("imageInput").dispatchEvent(new CustomEvent("nd-files", { bubbles: true, detail: { files: inputs.map((i) => i.file) } }));
+  status(`T1 ${t1.name} shown as uploaded · compute z-maps to see them on it`);
 }
 
 function resetOutputs() {
   outputs = {};
-  masks = {};
   downloads = {};
   shownMarker = null;
   results.render({});
 }
 
-/** Bumped by clearMaps: a load that started before a clear must not add to the new list. */
-let loadGeneration = 0;
-
-/** Read maps and add them to the list; a newer map of a marker or tissue replaces the older one. Returns the maps read. */
-async function loadMaps(files: File[], signal?: AbortSignal): Promise<InputMap[]> {
-  if (running) throw new Error("Wait for the current run to finish, or cancel it.");
-  const generation = loadGeneration;
+/** Read the preprocessed maps (maps_UKB_<name>.nii) as the run's inputs, each by the role its name gives. */
+async function loadMaps(files: File[]) {
   const loaded: InputMap[] = [];
   for (const file of files) {
-    signal?.throwIfAborted();
-    if (generation !== loadGeneration) return [];
-    try {
-      const map = await loadSubjectMap(file.name, await file.arrayBuffer());
-      loaded.push({ file, map, role: guessRole(file.name), problem: store ? gridProblem(map, store) : undefined });
-    } catch (error) {
-      status((error as Error).message, true);
-    }
+    const map = await loadSubjectMap(file.name, await file.arrayBuffer());
+    loaded.push({ file, map, role: guessRole(file.name), problem: store ? gridProblem(map, store) : undefined });
   }
-  signal?.throwIfAborted();
-  if (generation !== loadGeneration || running) return [];
-  // One map per role: within this batch the last file wins, and it replaces an earlier map.
-  const seen = new Set<Role>();
-  const duplicates: string[] = [];
-  for (const input of [...loaded].reverse()) {
-    if (!input.role) continue;
-    if (seen.has(input.role)) {
-      duplicates.push(input.file.name);
-      input.role = null;
-    } else seen.add(input.role);
-  }
-  const replaced = inputs.filter((i) => i.role && seen.has(i.role));
-  inputs = [...inputs.filter((i) => !replaced.includes(i)), ...loaded];
-  resetOutputs();
-  renderMapList();
-  // The page drop records what an input holds; tell it after every change
-  // (drop-zone adds never fire `change`, and failed files are not in the list).
-  reportFiles();
-  const unnamed = loaded.filter((i) => !i.role).length;
-  const missing = TISSUE_COVARIATES.filter((t) => !tissueInput(t)).map((t) => TISSUE_LABELS[t]);
-  if (duplicates.length) status(`Same marker or tissue twice; set to "Not used": ${duplicates.join(", ")}`, true);
-  else if (loaded.length) {
-    const todo = [unnamed ? `choose what ${unnamed} map(s) are` : "", missing.length ? `add the ${missing.join(" and ")} map${missing.length > 1 ? "s" : ""}` : ""].filter(Boolean);
-    status(`${loaded.length} map(s) loaded${todo.length ? ` · ${todo.join("; ")}` : ""}`);
-  }
-  refreshActions();
-  return loaded;
-}
-
-function clearMaps() {
-  if (running) return; // e.g. the status-bar Undo after a page drop, during a run
-  loadGeneration++;
-  inputs = [];
-  setBackground(null); // it belongs to the subject being replaced
-  resetOutputs();
-  renderMapList();
-  refreshActions();
+  inputs = loaded;
 }
 
 /** Why a map cannot be scored against the store (without its file name, shown beside it), if it cannot. */
@@ -548,7 +408,6 @@ async function ensureStore(): Promise<ModelStore> {
   store = opened;
   log.log(`Model store ${opened.label}: ${opened.family}, ${opened.markers.join(", ")}, ${opened.grid.nVox} voxels`, "info");
   for (const input of inputs) input.problem = gridProblem(input.map, opened);
-  renderMapList();
   return opened;
 }
 
@@ -556,7 +415,6 @@ function setStoreSource(source: StoreSource | null) {
   storeSource = source;
   store = null;
   for (const input of inputs) input.problem = undefined;
-  renderMapList();
   refreshActions();
 }
 
@@ -598,7 +456,7 @@ function setCombat(set: CombatSet | null) {
   $("clearCombatButton").hidden = !set && !combatFailed && !combatLoading;
   $("combatInfo").hidden = !set;
   $("combatInfo").textContent = set ? `${set.label} · ${Object.keys(set.models).join(", ")}` : "";
-  updateCombatNote();
+  updateBatchError();
   refreshActions();
 }
 
@@ -617,17 +475,13 @@ function combatBatchProblem(): string | null {
   return `Batch ${batch} is not in the ComBat model${without.length > 1 ? "s" : ""} for ${without.map((m) => `${m.marker} (fit on ${m.batches.join(", ")})`).join(", ")}: every model must be fit on the scan's batch.`;
 }
 
-/** The Batch field's error, and maps mode's site note: harmonized with ComBat, or site effects not removed. */
-function updateCombatNote() {
+/** The Batch field's error. */
+function updateBatchError() {
   const problem = combatBatchProblem();
   const select = $("combatBatch");
   select.setAttribute("aria-invalid", String(Boolean(problem)));
   $("combatBatchError").hidden = !problem;
   $("combatBatchError").textContent = problem ?? "";
-  const batch = combat && !problem ? combatBatch() : "";
-  $("siteWarning").hidden = Boolean(batch);
-  $("combatNote").hidden = !batch;
-  $("combatNote").textContent = batch ? `Harmonized with ComBat before scoring: batch ${batch}, models for ${Object.keys(combat!.models).join(", ")}.` : "";
 }
 
 /** Forget the ComBat models: score without ComBat. */
@@ -719,7 +573,7 @@ interface RunResult {
   provenance: Record<string, unknown>;
 }
 
-/** What a raw run adds to scoring: the inputs that take the z-maps back to the T1. */
+/** What scoring needs beyond the maps: the inputs that take the z-maps back to the T1. */
 interface RawContext {
   native: NativeInputs;
   /** The UKB 2 mm template (NIfTI bytes): the z-maps' grid. */
@@ -727,19 +581,19 @@ interface RawContext {
   threads: number;
 }
 
-async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Promise<RunResult> {
+async function run(cov: Covariates, signal: AbortSignal, raw: RawContext): Promise<RunResult> {
   // ComBat is optional, but models that were chosen must be read before scoring, never skipped.
   if (combatLoading) throw new Error("Wait for the ComBat models to be read, or remove them to score without ComBat");
   if (combatFailed) throw new Error("The ComBat models failed to load: fix them, or remove them to score without ComBat");
   const modelStore = await ensureStore();
   signal.throwIfAborted();
   const chosen = markerInputs();
-  if (!chosen.length) throw new Error("Load at least one map and choose its marker");
+  if (!chosen.length) throw new Error("Preprocessing produced no marker maps");
   // The tissue maps are every voxel model's covariates: without them nothing is scored.
   const tissueMaps: Partial<Record<TissueCovariate, SubjectMap>> = {};
   for (const name of TISSUE_COVARIATES) {
     const input = tissueInput(name);
-    if (!input) throw new Error(`Load the ${TISSUE_LABELS[name]} map (${name}): the models use it as a covariate`);
+    if (!input) throw new Error(`Preprocessing produced no ${TISSUE_LABELS[name]} map (${name})`);
     if (input.problem) throw new Error(`${input.file.name}: ${input.problem}`);
     tissueMaps[name] = input.map;
   }
@@ -757,7 +611,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     if (input.problem) return input.problem;
     if (!modelStore.markers.includes(input.role)) return `the store has no ${input.role} models`;
     const needed = FIELD_OF_VIEW[input.role];
-    if (needed && !fieldOfView(input.role)) return `${input.role} needs the ${needed} map of the same session: load it too`;
+    if (needed && !fieldOfView(input.role)) return `${input.role} needs the ${needed} map of the same session`;
     return undefined;
   };
   const usable = chosen.filter((i) => !whyNot(i));
@@ -770,10 +624,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   if (!usable.length) throw new Error(`${skipped[0].input.file.name}: ${skipped[0].reason}`);
 
   resetOutputs();
-  // The raw view's T1 is not in UKB space, so it cannot sit under maps-mode z-maps.
-  if (!raw && background && background === rawViewBackground) setBackground(null);
   const produced: Record<string, ZmapOutput> = {};
-  const producedMasks: Record<string, MaskOutput> = {};
   /** Voxels ComBat corrected, per marker it corrected. */
   const corrected: Record<string, number> = {};
   let anyClamped = false;
@@ -841,11 +692,6 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
         clampedAt: hiddenAt(hideMask, mapping, input.map.header),
         anyClamped: hideMask.includes(1),
       };
-      producedMasks[marker] = {
-        description: `${marker} covariates out of range`,
-        file: new File([result.outsideNifti as Uint8Array<ArrayBuffer>], outsideFileName(marker), { type: "application/gzip" }),
-        viewable: false,
-      };
       if (result.harmonized) corrected[marker] = result.harmonized.corrected;
       log.log(`${marker}: ${scored.toLocaleString("en")} voxels scored at ${levelsText(result.levels)}`, "info");
       progress.setProgress(share(1));
@@ -860,18 +706,11 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
     const list = Object.entries(corrected).map(([m, n]) => `${m} (${n.toLocaleString("en")} voxels)`).join(", ");
     log.log(`ComBat ${combatSet.label}, batch ${batch}: corrected ${list || "nothing"}${uncorrected.length ? ` · no model, scored uncorrected: ${uncorrected.join(", ")}` : ""}`, uncorrected.length ? "warning" : "info");
   }
-  if (raw) {
-    // Raw data: the z-maps on the subject's T1; the downloads are in native space only.
-    const view = await toNative(produced, raw, signal);
-    outputs = view.outputs;
-    masks = {};
-    downloads = view.downloads;
-    rawViewBackground = view.background;
-    setBackground(view.background);
-  } else {
-    outputs = produced;
-    masks = producedMasks;
-  }
+  // The z-maps on the subject's T1; the downloads are in native space only.
+  const view = await toNative(produced, raw, signal);
+  outputs = view.outputs;
+  downloads = view.downloads;
+  setBackground(view.background);
   const order = done.map((i) => i.role);
   renderResults(order);
   ($("outputSection") as HTMLDetailsElement).open = true;
@@ -879,19 +718,18 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
   progress.end(`${done.length} z-map(s) ready in ${seconds} s`);
   const skippedNote = skipped.length ? ` · skipped ${skipped.map(({ input }) => input.role).join(", ")} (see log)` : "";
-  // Raw runs download no out-of-range masks: the log is where the clamping is reported.
-  const clampNote = anyClamped ? ` · some covariates were outside the training range and clamped (see log${raw ? "" : " and the out-of-range masks"})` : "";
+  // No out-of-range masks are downloaded: the log is where the clamping is reported.
+  const clampNote = anyClamped ? " · some covariates were outside the training range and clamped (see log)" : "";
   const unscoredNote = anyUnscored ? " · some voxels could not be scored (see log)" : "";
   status(`${done.length} z-map(s) ready · ${seconds} s${unscoredNote}${clampNote}${skippedNote}`, skipped.length > 0);
   return {
     artifacts: [
       ...Object.values(outputs).map((o) => ({ role: "zmap", file: o.file })),
-      ...Object.values(masks).map((o) => ({ role: "outside", file: o.file })),
       ...Object.values(downloads).map((o) => ({ role: "t1", file: o.file })),
     ],
     provenance: {
       method: "voxnorm-blr-apply",
-      space: raw ? "native" : "UKB",
+      space: "native",
       store: modelStore.label,
       family: modelStore.family,
       covariates: cov,
@@ -914,7 +752,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw?: RawContext): Prom
   };
 }
 
-/** A raw run's native-space z-map name: <MARKER>_zscore_native.nii.gz. */
+/** A native-space z-map's name: <MARKER>_zscore_native.nii.gz. */
 const nativeZmapName = (marker: Marker) => zmapFileName(marker).replace(/\.nii\.gz$/, "_native.nii.gz");
 /** A raw run's processed T1 (bias-corrected, denoised, scaled 0 to 100), on its own grid. */
 const NATIVE_T1_NAME = "T1_processed_native.nii.gz";
@@ -988,40 +826,14 @@ async function toNative(produced: Record<string, ZmapOutput>, raw: RawContext, s
   }
   const t1 = new File([gzipSync(raw.native.t1, { level: 6 }) as Uint8Array<ArrayBuffer>], NATIVE_T1_NAME, { type: "application/gzip" });
   const viewT1 = new File([result.view.t1 as Uint8Array<ArrayBuffer>], "T1_view.nii");
-  const downloads: Record<string, MaskOutput> = { t1: { description: "Processed T1 in native space · its own grid", file: t1, viewable: false } };
+  const downloads: Record<string, DownloadOutput> = { t1: { description: "Processed T1 in native space · its own grid", file: t1, viewable: false } };
   return { outputs, downloads, background: { ...(await readBackground("the subject's T1", viewT1)), file: viewT1 } };
 }
 
-/** One run at a time, from the UI or automation; the footer × cancels it. */
-async function guardedRun(cov: Covariates, signal?: AbortSignal, raw?: RawContext): Promise<RunResult> {
-  if (running) throw new Error("A run is already in progress.");
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-  running = controller;
-  setBusy(true);
-  progress.begin("Computing z-maps…", { cancellable: true });
-  try {
-    return await run(cov, controller.signal, raw);
-  } catch (error) {
-    const aborted = (error as Error).name === "AbortError";
-    progress.end(aborted ? "Cancelled" : "Failed", { success: false });
-    status(aborted ? "Cancelled" : (error as Error).message, !aborted);
-    throw error;
-  } finally {
-    signal?.removeEventListener("abort", abort);
-    running = null;
-    progress.setCancellable(false);
-    setBusy(false);
-  }
-}
-
 // --- Raw DWI + T1 ---------------------------------------------------------------------------
-// The pipeline worker makes the UK Biobank-space maps, which then go through the maps mode's
-// list and scoring as if the user had loaded them; the native-view worker then takes the z-maps
-// back to the subject's T1 (toNative).
+// The pipeline worker makes the UK Biobank-space maps, which are then scored (run); the
+// native-view worker then takes the z-maps back to the subject's T1 (toNative).
 
-const rawMode = () => ($("modeRaw") as HTMLInputElement).checked;
 let rawPicked: File[] = [];
 let rawFiles: RawFiles | null = null;
 /** The series' sidecar's TotalReadoutTime (s), or null: the pipeline then uses 0.05 s, silently. */
@@ -1045,32 +857,17 @@ function rawMissing(): string[] {
   return rawFiles ? missingForRun(rawFiles, rawSettings()) : ["the T1 and the DWI series"];
 }
 
-// The inactive panel is hidden and inert, so page drops, the shell's handoff and the example
-// selector reach only the active mode's file input. Advanced settings are raw mode's only.
-function showMode() {
-  const raw = rawMode();
-  $("rawMode").hidden = !raw;
-  $("rawMode").inert = !raw;
-  $("mapsMode").hidden = raw;
-  $("mapsMode").inert = raw;
-  $("advancedSettings").hidden = !raw;
-  $("emptyState").textContent = raw
-    ? "Drop the T1 and the DWI series with its .bval, .bvec and .json anywhere."
-    : "Drop DTI or NODDI maps and the tissue probability maps anywhere, or choose an example.";
-  refreshActions();
-  void redisplay().catch((error) => status(`Viewer: ${(error as Error).message}`, true));
-}
-
 /**
  * Add picked or dropped raw files to the ones already chosen (so anat/ and dwi/ can be picked in
- * turn), sort them, and fill the acquisition fields from a new series' sidecar.
+ * turn), sort them (unless `roles`, from automation, already says which file is which), and fill
+ * the acquisition fields from a new series' sidecar.
  */
-async function loadRaw(files: File[]) {
+async function loadRaw(files: File[], roles?: RawFiles) {
   if (running) throw new Error("Wait for the current run to finish, or cancel it.");
   const all = addRawFiles(rawPicked, files);
   const counts = new Map<File, number>();
-  for (const file of all) if (/\.bval$/i.test(file.name)) counts.set(file, (await file.text()).trim().split(/\s+/).filter(Boolean).length);
-  const sorted = sortRawFiles(all, counts);
+  for (const file of all) if (/\.bval$/i.test(file.name) || file === roles?.bval || file === roles?.reverseBval) counts.set(file, (await file.text()).trim().split(/\s+/).filter(Boolean).length);
+  const sorted = roles ?? sortRawFiles(all, counts);
   if (!sorted.sidecar) rawReadout = null;
   if (sorted.sidecar && sorted.sidecar !== rawFiles?.sidecar) {
     let sidecar: Record<string, unknown> | null = null;
@@ -1134,8 +931,12 @@ function reportRawFiles() {
   $("rawInput").dispatchEvent(new CustomEvent("nd-files", { bubbles: true, detail: { files: rawPicked } }));
 }
 
-/** Preprocess the raw data in the pipeline worker, load its maps, then score them as in the maps mode. */
-async function guardedRaw(cov: Covariates): Promise<RunResult> {
+/**
+ * Preprocess the raw data in the pipeline worker (or, testing only, read a preprocessed folder:
+ * ?preprocessed=<url>), load its maps, then score them. `signal` (automation) cancels it, as the
+ * footer × does.
+ */
+async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunResult> {
   if (running) throw new Error("A run is already in progress.");
   const files = rawFiles;
   const missing = rawMissing();
@@ -1144,19 +945,23 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
   if (threads === null) throw new Error(`Threads: enter a whole number from 1 to ${deviceThreads()}`);
   const settings = rawSettings();
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) controller.abort();
   running = controller;
   setBusy(true);
   progress.begin("Preprocessing the raw data…", { cancellable: true });
   progress.startTimer();
-  let maps: Record<string, Uint8Array>;
-  let context: RawContext;
   let stepLabel = "";
   try {
     await ensureStore(); // fail early, before the long run, if the store cannot open
     showStatus("Loading the UK Biobank templates…");
     const templates = await loadTemplates(controller.signal);
     const bytes = async (file: File) => new Uint8Array(await file.arrayBuffer());
-    const result = await runRawWorker({
+    const preprocessed = preprocessedFolder(location.search, location.href);
+    const shortcut = preprocessed ? await loadPreprocessed(preprocessed, controller.signal) : null;
+    if (preprocessed) log.log(`Testing: preprocessing skipped, its outputs read from ${preprocessed}`, "warning");
+    const result: RawResult = shortcut?.result ?? await runRawWorker({
       inputs: {
         t1: await bytes(files.t1!),
         dwi: await bytes(files.dwi!),
@@ -1182,8 +987,7 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
       // The tools' progress (B-spline PE-polar, Synb0-DisCo, shoreline), under the step they belong to: status bar only.
       onProgress: (line) => showStatus(`${stepLabel}… ${line}`),
     });
-    maps = result.maps;
-    context = { native: result.native, ukb: templates.t1_2mm, threads };
+    const context: RawContext = { native: result.native, ukb: shortcut?.ukb ?? templates.t1_2mm, threads };
     // Testing (?keepIntermediate): the UK Biobank-space maps and every intermediate in one zip.
     if (result.intermediate) {
       const entries: Record<string, Uint8Array> = {};
@@ -1197,36 +1001,35 @@ async function guardedRaw(cov: Covariates): Promise<RunResult> {
     }
     const total = Object.values(result.timings).reduce((a, b) => a + b, 0);
     log.log(`Preprocessing done in ${(total / 60).toFixed(1)} min`, "info");
+    progress.stopTimer();
+    controller.signal.throwIfAborted();
+    try {
+      const file = (name: string) => new File([result.maps[name] as Uint8Array<ArrayBuffer>], `maps_UKB_${name}.nii`);
+      await loadMaps([...MARKERS, ...TISSUE_COVARIATES].filter((name) => result.maps[name]).map(file));
+    } catch (error) {
+      if ((error as Error).name === "AbortError") throw error;
+      throw new Error(`The preprocessed maps did not load: ${(error as Error).message}`);
+    }
+    progress.begin("Computing z-maps…", { cancellable: true });
+    return await run(cov, controller.signal, context);
   } catch (error) {
     const aborted = (error as Error).name === "AbortError";
     progress.end(aborted ? "Cancelled" : "Failed", { success: false });
     status(aborted ? "Cancelled" : (error as Error).message, !aborted);
-    setBusy(false);
     throw error;
   } finally {
-    // loadMaps and clearMaps refuse during a run; the controls stay disabled until scoring ends.
+    signal?.removeEventListener("abort", abort);
     running = null;
     progress.stopTimer();
     progress.setCancellable(false);
-  }
-  try {
-    const file = (name: string) => new File([maps[name] as Uint8Array<ArrayBuffer>], `maps_UKB_${name}.nii`);
-    clearMaps();
-    await loadMaps([...MARKERS, ...TISSUE_COVARIATES].filter((name) => maps[name]).map(file));
-  } catch (error) {
-    progress.end("Failed", { success: false });
-    status(`The preprocessed maps did not load: ${(error as Error).message}`, true);
     setBusy(false);
-    throw error;
   }
-  return guardedRun(cov, undefined, context);
 }
 
 $("runButton").addEventListener("click", () => {
   const cov = uiCovariates();
-  if (cov) void (rawMode() ? guardedRaw(cov) : guardedRun(cov)).catch(() => {});
+  if (cov) void guardedRaw(cov).catch(() => {});
 });
-for (const id of ["modeRaw", "modeMaps"]) $(id).addEventListener("change", showMode);
 for (const id of ["peDirection", "correction"]) $(id).addEventListener("input", refreshActions);
 ($("threads") as HTMLInputElement).max = String(deviceThreads());
 ($("threads") as HTMLInputElement).value = String(defaultThreads(deviceThreads()));
@@ -1243,13 +1046,6 @@ $("rawInput").addEventListener("change", (event) => {
   const target = event.target as HTMLInputElement;
   const files = Array.from(target.files ?? []);
   target.value = "";
-  // Maps handed over or dropped while raw mode is on belong to maps mode.
-  if (files.length && files.every((file) => guessRole(file.name))) {
-    ($("modeMaps") as HTMLInputElement).checked = true;
-    showMode();
-    void loadMaps(files).catch((error) => status((error as Error).message, true));
-    return;
-  }
   if (files.length) void loadRaw(files).catch((error) => status((error as Error).message, true));
 });
 bindFileDrop($("rawDropZone"), (files) => {
@@ -1262,10 +1058,7 @@ $("clearRawButton").addEventListener("click", () => {
 // Raw files add up (data-appends). A whole-window drop replaces the subject:
 // the shell fires nd-replace first, then change with the new files.
 $("rawInput").addEventListener("nd-replace", clearRaw);
-$("cancelButton").onclick = () => {
-  exampleControl.cancel();
-  running?.abort();
-};
+$("cancelButton").onclick = () => running?.abort();
 for (const id of ["age", "sex"]) $(id).addEventListener("input", refreshActions);
 /** Use a store URL and show it under Normative models. */
 function useStoreUrl(url: string) {
@@ -1302,37 +1095,17 @@ $("combatFolder").addEventListener("change", (event) => {
 });
 $("combatBatch").addEventListener("change", () => {
   chosenBatch = combatBatch();
-  updateCombatNote();
+  updateBatchError();
   refreshActions();
 });
 $("clearCombatButton").addEventListener("click", () => {
   clearCombat();
-  status("ComBat models removed · maps are scored without ComBat");
+  status("ComBat models removed · scored without ComBat");
 });
 $("clearCacheButton").addEventListener("click", () => {
   void clearModelCache().then((cleared) => status(cleared ? "Cached models cleared" : "No cached models"));
 });
 
-// The map list appends (data-appends). A whole-window drop replaces the
-// session: the shell fires nd-replace first, then change with the new files.
-$("imageInput").addEventListener("nd-replace", clearMaps);
-$("imageInput").addEventListener("change", (event) => {
-  const target = event.target as HTMLInputElement;
-  const files = Array.from(target.files ?? []);
-  target.value = "";
-  exampleControl.cancel();
-  if (files.length) void loadMaps(files).catch((error) => status((error as Error).message, true));
-});
-$("backgroundInput").addEventListener("change", (event) => {
-  const target = event.target as HTMLInputElement;
-  const files = Array.from(target.files ?? []);
-  target.value = "";
-  if (files.length) void loadBackground(files).catch((error) => status((error as Error).message, true));
-});
-// No page-level target: a whole-window drop still goes to the maps.
-bindFileDrop($("backgroundDrop"), (files) => {
-  void files.then((f) => (f.length ? loadBackground(f) : undefined)).catch((error) => status((error as Error).message, true));
-}, undefined, () => Boolean(running));
 $("opacityFromZ").addEventListener("change", applyOverlayStyle);
 for (const id of ["hideCsf", "hideClamped"]) $(id).addEventListener("change", () => {
   if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker, false).catch((error) => status(`Viewer: ${(error as Error).message}`, true));
@@ -1349,30 +1122,6 @@ $("zLimit").addEventListener("change", () => {
   if (shownMarker && outputs[shownMarker]) void showOutput(shownMarker, false);
 });
 $("overlayOpacity").addEventListener("input", applyOverlayStyle);
-$("clearBackgroundButton").addEventListener("click", () => {
-  setBackground(null);
-  void redisplay();
-});
-bindFileDrop($("dropZone"), (files) => {
-  exampleControl.cancel();
-  void files.then((f) => loadMaps(f)).catch((error) => status((error as Error).message, true));
-}, document, () => Boolean(running));
-
-const exampleControl = createExampleSelector({
-  examples,
-  // The maps panel only: its file input is the one "Load files…" and "Load folder…" open.
-  scope: $("mapsMode"),
-  onStatus: status,
-  onLoad: async (_example, { fetchFiles, assertCurrent, signal }) => {
-    const files = await fetchFiles();
-    assertCurrent();
-    clearMaps();
-    const loaded = await loadMaps(files, signal);
-    if (!loaded.some((i) => isMarker(i.role ?? ""))) throw new Error("The example has no usable maps");
-  },
-});
-$("exampleControl").append(exampleControl);
-
 registerAppAutomation({
   app: APP.id,
   operations: {
@@ -1396,26 +1145,31 @@ registerAppAutomation({
         if (!combat.batches.includes(batch)) throw new Error(`batch ${batch} is not one the ComBat models were fit on (${combat.batches.join(", ")})`);
         ($("combatBatch") as HTMLSelectElement).value = batch;
         chosenBatch = batch;
-        updateCombatNote();
+        updateBatchError();
       }
       const batchProblem = combatBatchProblem();
       if (batchProblem) throw new Error(batchProblem);
       if (combat && !combatBatch()) throw new Error(`zmap needs batch with ComBat models (${combat.batches.join(", ")})`);
-      clearMaps();
-      await loadMaps(given.maps as File[], signal);
-      const unnamed = inputs.filter((i) => !i.role).map((i) => i.file.name);
-      if (unnamed.length) throw new Error(`Cannot tell the marker or tissue of ${unnamed.join(", ")} from its name`);
-      return guardedRun(cov, signal);
+      // The session's files replace any chosen in the page; the sidecar gives the phase-encoding
+      // direction unless phaseEncodingDirection does.
+      const one = (role: string) => (given[role] as File[] | undefined)?.[0] ?? null;
+      const roles: RawFiles = { t1: one("t1"), dwi: one("dwi"), bval: one("bval"), bvec: one("bvec"), sidecar: one("sidecar"), reverse: one("reverse"), reverseBval: one("reverseBval"), unused: [] };
+      clearRaw();
+      await loadRaw(Object.values(roles).filter((file): file is File => file instanceof File), roles);
+      if (typeof parameters.phaseEncodingDirection === "string" && parameters.phaseEncodingDirection) {
+        ($("peDirection") as HTMLSelectElement).value = parameters.phaseEncodingDirection;
+        if (($("peDirection") as HTMLSelectElement).value !== parameters.phaseEncodingDirection) throw new Error(`phaseEncodingDirection ${parameters.phaseEncodingDirection} is not one of i, i-, j, j-, k, k-`);
+      }
+      const missing = rawMissing();
+      if (missing.length) throw new Error(`zmap still needs: ${missing.join("; ")}`);
+      return guardedRaw(cov, signal);
     },
   },
 });
 
-window.addEventListener("pagehide", () => {
-  exampleControl.destroy();
-  running?.abort();
-});
+window.addEventListener("pagehide", () => running?.abort());
 
 void pruneOldCaches();
 await viewer.attach().catch((error) => status(`Viewer unavailable: ${(error as Error).message}`, true));
 applyOverlayStyle(); // the browser may restore the controls on reload
-showMode();
+refreshActions();

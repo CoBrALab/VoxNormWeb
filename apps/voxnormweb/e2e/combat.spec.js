@@ -1,14 +1,16 @@
 // ComBat models before scoring (issue #41), against a generated store and
-// generated ComBat models served over HTTP: the browser's z-maps must be the
-// float64 kernel's on the maps harmonized in Node, at the levels VoxNorm's
-// normative --combat uses. FA and MD have models; OD has none and is scored
-// uncorrected.
+// generated ComBat models served over HTTP, on the raw route with the
+// preprocessing skipped (?preprocessed=<url>, testing only; see preprocessed.mjs):
+// the browser's z-maps must be the float64 kernel's on the maps harmonized in
+// Node, at the levels VoxNorm's normative --combat uses. FA and MD have models;
+// OD has none and is scored uncorrected.
 import { test, expect } from "@playwright/test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "fflate";
 import { serveStore } from "./serve-store.mjs";
+import { automationRun, prepareRaw, rawRoles, runToEnd, servePreprocessed } from "./preprocessed.mjs";
 import { applyLevels, combatLevels, harmonize, loadCombatModel, sexLevel, zmapCpu } from "@neurodesk/voxnormweb";
 import { syntheticCombatModel, syntheticMap, syntheticModel, syntheticParams, syntheticTissue, writeSyntheticCombat, writeSyntheticStore } from "@neurodesk/voxnormweb/synthetic-store";
 
@@ -24,34 +26,30 @@ let servers = [];
 let storeUrl;
 let combatUrl;
 const maps = {};
-let paths;
+/** The preprocessed folder: FA, MD and OD, and the tissue maps. */
+let session;
 
 test.beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "voxnormweb-combat-e2e-"));
   await writeSyntheticStore(join(dir, "store"), model);
   await writeSyntheticCombat(join(dir, "combat"), model, withModels, { batches });
-  paths = [];
+  const bytes = { probCSF: tissue.probCSF.bytes, probWM: tissue.probWM.bytes };
   for (const [k, marker] of markers.entries()) {
-    const { bytes, y } = syntheticMap(model, marker, 200 + k);
-    const path = join(dir, `sub-01_${marker}.nii`);
-    await writeFile(path, bytes);
-    maps[marker] = { y };
-    paths.push(path);
+    const map = syntheticMap(model, marker, 200 + k);
+    bytes[marker] = map.bytes;
+    maps[marker] = { y: map.y };
   }
-  for (const name of ["probCSF", "probWM"]) {
-    const path = join(dir, `sub-01_${name}.nii`);
-    await writeFile(path, tissue[name].bytes);
-    paths.push(path);
-  }
+  session = await servePreprocessed(join(dir, "session"), model, bytes);
   servers = await Promise.all([serveStore(join(dir, "store")), serveStore(join(dir, "combat"))]);
   [storeUrl, combatUrl] = servers.map((server) => `http://127.0.0.1:${server.address().port}`);
+  servers.push(session.server);
 });
 test.afterAll(async () => {
   for (const server of servers) server.close();
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-/** Expected z on the map's own (x-fastest) grid, 0 where not scored: harmonized first when the marker has a model. */
+/** Expected z on the map's own (x-fastest) grid, which the identity registration makes the native grid too, 0 where not scored: harmonized first when the marker has a model. */
 async function expectedVolume(marker) {
   const params = syntheticParams(model, marker);
   const sex = sexLevel(subject.sex);
@@ -72,16 +70,7 @@ async function expectedVolume(marker) {
   return volume;
 }
 
-async function prepare(page) {
-  await page.goto("./");
-  await page.locator("#modeMaps").check(); // raw mode is the default
-  await page.locator("#imageInput").setInputFiles(paths);
-  await page.locator("#age").fill(String(subject.age));
-  await page.locator("#sex").selectOption(subject.sex);
-  await page.locator("#storeUrl").fill(storeUrl);
-  await page.locator("#storeUrl").dispatchEvent("change");
-  await expect(page.locator("#runButton")).toBeEnabled();
-}
+const prepare = (page) => prepareRaw(page, { ...session, subject, storeUrl });
 
 async function useCombat(page) {
   await page.locator("#combatUrl").fill(combatUrl);
@@ -89,14 +78,6 @@ async function useCombat(page) {
   await expect(page.locator("#combatBatchField")).toBeVisible();
   await expect(page.locator("#statusText")).toContainText("ComBat models for FA, MD, fit on siteA, siteB");
   await expect(page.locator("#statusText")).toContainText("no model for ICVF, ISOVF, OD");
-}
-
-async function runToEnd(page) {
-  await page.locator("#runButton").click();
-  await page.waitForFunction(() => {
-    const status = document.getElementById("statusText");
-    return status.classList.contains("error") || /ready|Showing/.test(status.textContent);
-  }, null, { timeout: 120000 });
 }
 
 const downloadButtons = (page) => page.locator("#resultList").getByRole("button", { name: "Download", exact: true });
@@ -108,8 +89,6 @@ test("with ComBat models the z-maps are the kernel's on the harmonized maps", as
   await expect(page.locator("#runButton")).toBeDisabled();
   await page.locator("#combatBatch").selectOption(batch);
   await expect(page.locator("#runButton")).toBeEnabled();
-  await expect(page.locator("#siteWarning")).toBeHidden();
-  await expect(page.locator("#combatNote")).toContainText("batch siteB, models for FA, MD");
 
   await runToEnd(page);
   await expect(page.locator("#statusText")).toContainText("3 z-map(s) ready");
@@ -118,18 +97,18 @@ test("with ComBat models the z-maps are the kernel's on the harmonized maps", as
   expect(log).toMatch(/FA: [\d,]+ voxels scored at Sex=1, Scanner=cheadle, Sequence=UKB/);
   expect(log).toMatch(new RegExp(`ComBat ${combatUrl}, batch siteB: corrected FA \\([\\d,]+ voxels\\), MD \\([\\d,]+ voxels\\) · no model, scored uncorrected: OD`));
 
-  // The same outputs as without ComBat: each z-map and its out-of-range mask.
+  // The same outputs as without ComBat: each native z-map, then the processed T1.
   const rows = downloadButtons(page);
-  await expect(rows).toHaveCount(2 * markers.length);
+  await expect(rows).toHaveCount(markers.length + 1);
   const seen = [];
-  for (let k = 0; k < 2 * markers.length; k++) {
+  for (let k = 0; k < markers.length + 1; k++) {
     const pending = page.waitForEvent("download");
     await rows.nth(k).click();
     const download = await pending;
     const name = download.suggestedFilename();
     seen.push(name);
-    if (!name.endsWith("_zscore.nii.gz")) continue;
-    const marker = name.replace("_zscore.nii.gz", "");
+    if (!name.endsWith("_zscore_native.nii.gz")) continue;
+    const marker = name.replace("_zscore_native.nii.gz", "");
     const bytes = gunzipSync(new Uint8Array(await readFile(await download.path())));
     const header = new DataView(bytes.buffer, bytes.byteOffset);
     const data = new Float32Array(bytes.slice(header.getFloat32(108, true)).buffer);
@@ -143,7 +122,7 @@ test("with ComBat models the z-maps are the kernel's on the harmonized maps", as
     expect(zeroMismatch, marker).toBe(0);
     expect(worst, marker).toBeLessThan(1e-6);
   }
-  expect(seen).toEqual(["FA_zscore.nii.gz", "FA_outside_range.nii.gz", "MD_zscore.nii.gz", "MD_outside_range.nii.gz", "OD_zscore.nii.gz", "OD_outside_range.nii.gz"]);
+  expect(seen).toEqual(["FA_zscore_native.nii.gz", "MD_zscore_native.nii.gz", "OD_zscore_native.nii.gz", "T1_processed_native.nii.gz"]);
 });
 
 test("a batch missing from a model is an error beside Batch, nothing runs, and the batch is never changed", async ({ page }) => {
@@ -168,7 +147,6 @@ test("a batch missing from a model is an error beside Batch, nothing runs, and t
     await expect(error).toHaveText("Batch siteC is not in the ComBat model for MD (fit on siteA, siteB): every model must be fit on the scan's batch.");
     await expect(page.locator("#combatBatch")).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("#runButton")).toBeDisabled();
-    await expect(page.locator("#combatNote")).toBeHidden();
 
     // Models that all know the batch: it stays chosen and the error goes.
     await use(bothServer);
@@ -196,10 +174,9 @@ test("removing the ComBat models scores without them again", async ({ page }) =>
   await page.locator("#combatBatch").selectOption(batch);
   await page.locator("#clearCombatButton").click();
   await expect(page.locator("#combatBatchField")).toBeHidden();
-  await expect(page.locator("#siteWarning")).toBeVisible();
   await runToEnd(page);
   await expect(page.locator("#technicalLog")).not.toContainText("batch siteB: corrected");
-  await expect(downloadButtons(page)).toHaveCount(2 * markers.length);
+  await expect(downloadButtons(page)).toHaveCount(markers.length + 1);
 });
 
 test("a ComBat model for the wrong marker is refused with a clear message", async ({ page }) => {
@@ -223,24 +200,9 @@ test("a ComBat model for the wrong marker is refused with a clear message", asyn
 });
 
 test("the automation operation takes ComBat models and the batch, and records them", async ({ page }) => {
-  await page.goto("./");
-  await page.locator("#modeMaps").check(); // raw mode is the default
-  // Each run adopts the transferred maps, which it uses up.
-  const run = async (parameters) => {
-    await page.locator("#neurodesk-input-transfer").setInputFiles(paths);
-    return dispatch(parameters);
-  };
-  const dispatch = (parameters) => page.evaluate(async (parameters) => {
-    const automation = globalThis.neurodeskAutomation;
-    await automation.dispatch("adopt", { role: "maps" });
-    await automation.dispatch("start", { parameters });
-    for (let i = 0; i < 600; i++) {
-      const snapshot = await automation.dispatch("snapshot");
-      if (snapshot.state !== "running") return snapshot;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    return automation.dispatch("snapshot");
-  }, parameters);
+  await page.goto(`./?preprocessed=${encodeURIComponent(session.url)}`);
+  // Each run adopts the transferred files, which it uses up.
+  const run = (parameters) => automationRun(page, rawRoles(session.rawFiles), parameters);
   const base = { age: subject.age, sex: subject.sex, storeUrl, combatUrl };
   const missing = await run(base);
   expect(missing.state).toBe("failed");

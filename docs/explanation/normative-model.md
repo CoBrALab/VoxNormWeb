@@ -29,7 +29,7 @@ So z = 0 means "as expected for someone of this age, sex and tissue mix, on the 
 
 The models know three UK Biobank scanners (cheadle, newcastle, reading) and one sequence. A new subject is from none of them. The app scores them as VoxNorm's `--mode apply` scores a site it has never seen: at the subject's own sex, and at the store's most common scanner and sequence (`cheadle`, `UKB`).
 
-This means **site effects are not removed**. If your scanner gives FA 0.02 lower than UK Biobank's everywhere, every voxel's z is lower by that much. The app says so next to the inputs. This is a limit of scoring one subject alone: estimating a site's offset needs many subjects from that site.
+This means **site effects are not removed**. If your scanner gives FA 0.02 lower than UK Biobank's everywhere, every voxel's z is lower by that much. This is a limit of scoring one subject alone: estimating a site's offset needs many subjects from that site.
 
 ### Site effects and ComBat
 
@@ -47,7 +47,7 @@ The app never picks a batch for you, and refuses to run if a model was not fitte
 
 Each voxel model was fitted on a range of each covariate: for age, about 45 to 82 years. B-splines extrapolate badly: outside the data they follow the end polynomial, which can turn sharply. So, as VoxNorm does, the app clamps every covariate to the voxel's training range before scoring: an 86-year-old is scored as the oldest people the model saw.
 
-The z-score is then still defined, but it answers a slightly different question ("compared with the oldest people in the reference"). The out-of-range mask records where each covariate was clamped, the log counts the voxels, and in the viewer **Hide clamped** hides the voxels where a tissue probability was clamped. Tissue probabilities outside the training range happen most at the edge of the brain and next to the ventricles, where few training subjects had such a tissue mix.
+The z-score is then still defined, but it answers a slightly different question ("compared with the oldest people in the reference"). The command line writes an out-of-range mask recording where each covariate was clamped; in the web app, the log counts the voxels and **Hide clamped** in the viewer hides the voxels where a tissue probability was clamped. Tissue probabilities outside the training range happen most at the edge of the brain and next to the ventricles, where few training subjects had such a tissue mix.
 
 ## Voxels that are not scored
 

@@ -25,7 +25,7 @@ voxnormweb --help
 | `--marker` | `FILE=MARKER` | no | The marker of a map whose file name does not say it. `MARKER` is a marker or an alias (`NDI`, `FWF`, `FISO`, `ODI`), in any case. Can be repeated. `FILE` is the path as given, or its file name. |
 | `-h`, `--help` | | | Print the help and exit. |
 
-Each option may be given once, except `--marker`. The maps are the remaining arguments: FA, MD, ICVF, ISOVF or OD, at least one, each marker at most once. See [Inputs and outputs](inputs-outputs.md#maps-mode-inputs) for the grid and the file names.
+Each option may be given once, except `--marker`. The maps are the remaining arguments: FA, MD, ICVF, ISOVF or OD, at least one, each marker at most once. See [Inputs and outputs](inputs-outputs.md#command-line-inputs) for the grid and the file names.
 
 ## Sub-commands
 
@@ -40,7 +40,7 @@ In the output folder, for each map:
 - `<MARKER>_zscore.nii.gz`
 - `<MARKER>_outside_range.nii.gz`
 
-Their format is in [Inputs and outputs](inputs-outputs.md#maps-mode).
+Their format is in [Inputs and outputs](inputs-outputs.md#command-line).
 
 ## Behaviour
 
