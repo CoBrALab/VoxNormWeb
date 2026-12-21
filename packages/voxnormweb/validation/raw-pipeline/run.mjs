@@ -70,8 +70,8 @@ const templates = {
 
 await mkdir(join(output, "intermediate"), { recursive: true });
 const log = [];
-const say = (line) => {
-  log.push(line);
+const say = (line, level = "info") => {
+  log.push(level === "warning" ? `warning: ${line}` : line);
   console.log(line);
 };
 say(`main ${main}; reverse ${reverse ?? "none"}; correction ${correction}; PE ${inputs.phaseEncodingDirection}`);
@@ -94,5 +94,5 @@ for (const [name, value] of Object.entries(result.intermediate)) {
   else await save(join(output, "intermediate", `${name}.nii.gz`), value);
 }
 await writeFile(join(output, "shoreline.log"), result.shorelineLog);
-await writeFile(join(output, "run.json"), `${JSON.stringify({ session, main, reverse: reverse ?? null, correction, plan: result.plan, timings: result.timings, totalSeconds: total, log }, null, 2)}\n`);
+await writeFile(join(output, "run.json"), `${JSON.stringify({ session, main, reverse: reverse ?? null, correction, plan: result.plan, reverseResampling: result.reverseResampling, timings: result.timings, totalSeconds: total, log }, null, 2)}\n`);
 say(`done in ${(total / 60).toFixed(1)} min`);

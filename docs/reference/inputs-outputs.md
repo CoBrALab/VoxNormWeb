@@ -74,7 +74,7 @@ Files are added to the ones already given. A file with the name of one already g
 | NODDI | b0 and the shells nearest b = 1000 and b = 2000, if they are distinct and each has ≥ 12 directions; otherwise no ICVF, ISOVF or OD |
 | Gradients | one b-value and one direction per volume |
 | Total readout time | the sidecar's `TotalReadoutTime` if it is a positive number, otherwise 0.05 s. It does not change the maps. |
-| Reverse image | the series' dimensions; taken voxel for voxel |
+| Reverse image | the series' dimensions and voxel size. Its first b0 is taken voxel for voxel when its affine matches the series' (within 0.01 mm and 10⁻⁴ in direction, MRtrix's tolerances); otherwise it is resampled onto the series' grid through the affines (cubic B-spline). Axes that point otherwise also give a warning. The technical log notes a resampling, and the run's result records it (`reverseResampling`; in `?keepIntermediate`'s zip, `reverse_resampling.json`). |
 | Odd slice counts | one empty slice added below the first, as VoxNorm's `pad_if_odd` does |
 
 ### Susceptibility correction

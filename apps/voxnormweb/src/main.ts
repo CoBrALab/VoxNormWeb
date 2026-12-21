@@ -51,7 +51,7 @@ import { APP, CSF_HIDE_THRESHOLD, DEFAULT_STORE_URL, Z_DISPLAY_LIMIT, Z_LIMIT_RA
 import { cachingFetch, clearModelCache, pruneOldCaches } from "./model-store/persistent-cache.ts";
 import { createZViewer } from "./viewer.ts";
 import { acquisitionFromSidecar, addRawFiles, defaultCorrection, missingForRun, sortRawFiles, type Correction, type RawFiles } from "./raw/inputs.ts";
-import { loadPreprocessed, loadTemplates, preprocessedFolder, runNativeWorker, runRawWorker, type NativeInputs, type RawResult } from "./raw/pipeline.ts";
+import { loadPreprocessed, loadTemplates, preprocessedFolder, runNativeWorker, runRawWorker, type NativeInputs, type RawResult, type ReverseResampling } from "./raw/pipeline.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -579,6 +579,8 @@ interface RawContext {
   /** The UKB 2 mm template (NIfTI bytes): the z-maps' grid. */
   ukb: Uint8Array;
   threads: number;
+  /** With a reverse-PE image, whether its b0 was resampled onto the series' grid (#46); else null. */
+  reverseResampling: ReverseResampling | null;
 }
 
 async function run(cov: Covariates, signal: AbortSignal, raw: RawContext): Promise<RunResult> {
@@ -748,6 +750,7 @@ async function run(cov: Covariates, signal: AbortSignal, raw: RawContext): Promi
       clamped,
       unscored,
       skipped: skipped.map(({ input, reason }) => ({ file: input.file.name, marker: input.role, reason })),
+      reverseResampling: raw.reverseResampling,
     },
   };
 }
@@ -983,11 +986,11 @@ async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunRes
         const line = stepLogLine(id, label, settings.correction);
         if (line) log.log(line, "info");
       },
-      onLog: (line) => log.log(line, "info"),
+      onLog: (line, level) => log.log(line, level),
       // The tools' progress (B-spline PE-polar, Synb0-DisCo, shoreline), under the step they belong to: status bar only.
       onProgress: (line) => showStatus(`${stepLabel}… ${line}`),
     });
-    const context: RawContext = { native: result.native, ukb: shortcut?.ukb ?? templates.t1_2mm, threads };
+    const context: RawContext = { native: result.native, ukb: shortcut?.ukb ?? templates.t1_2mm, threads, reverseResampling: result.reverseResampling ?? null };
     // Testing (?keepIntermediate): the UK Biobank-space maps and every intermediate in one zip.
     if (result.intermediate) {
       const entries: Record<string, Uint8Array> = {};
@@ -997,6 +1000,7 @@ async function guardedRaw(cov: Covariates, signal?: AbortSignal): Promise<RunRes
         else entries[`intermediate/${name}.nii`] = value;
       }
       entries["timings.json"] = new TextEncoder().encode(JSON.stringify(result.timings, null, 2));
+      if (result.reverseResampling) entries["reverse_resampling.json"] = new TextEncoder().encode(JSON.stringify(result.reverseResampling, null, 2));
       downloadBlob(new Blob([zipSync(entries, { level: 0 }) as Uint8Array<ArrayBuffer>]), "raw_intermediate.zip");
     }
     const total = Object.values(result.timings).reduce((a, b) => a + b, 0);

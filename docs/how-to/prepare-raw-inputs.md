@@ -52,7 +52,7 @@ A reverse image is a short scan with the opposite phase-encoding direction, for 
 - a second DWI series with its `.bval` (the app uses its first b0); or
 - a BIDS field map `*_epi` (the app uses its first volume as the b0).
 
-It must have the same dimensions as the series. The app takes it voxel for voxel, as VoxNorm's topup does: it does not compare the two images' affines. If the head moved between the two scans, B-spline PE-polar estimates that rigid motion together with the field ([#46](https://github.com/CoBrALab/VoxNormWeb/issues/46)).
+It must have the same dimensions and voxel size as the series. If the operator moved the field of view between the two scans, the two images' affines differ: the app then resamples the reverse b0 onto the series' grid through the affines first, as MRtrix's `dwifslpreproc`, sdcflows and QSIPrep do ([#46](https://github.com/CoBrALab/VoxNormWeb/issues/46)). If the reverse image's axes are also turned against the series', the log shows a warning: its field may be less accurate.
 
 With a reverse image, the app uses B-spline PE-polar for the distortion field. Without one, it uses Synb0-DisCo with the T1, as VoxNorm does. That route agrees less with VoxNorm than the reverse-image route (see [Fidelity](../explanation/fidelity.md)).
 

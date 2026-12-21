@@ -131,7 +131,30 @@ On the 100 reverse-PE b0 pairs of an SDC audit, against topup on the same pairs:
 | Median \|difference\| after removing the offset | 0.82 Hz | |
 | Time per pair, one thread (WebAssembly) | 19.5 s | |
 
-The fields differ from topup's by a constant offset of up to 30 Hz in a few pairs. The FA-to-T1 registration absorbs it.
+The fields differ from topup's by a constant offset of up to 30 Hz in a few pairs. The FA-to-T1 registration absorbs it. Most of that offset was topup's, from reverse images on another grid: see the next section.
+
+## Reverse image on another grid (2026-12-21)
+
+The same 100 pairs ([#46](https://github.com/CoBrALab/VoxNormWeb/issues/46)). In 19, the reverse image's affine differs from the series' by more than 0.01 mm: translations only, up to 7.5 mm along the phase encoding, none rotated. The image content follows the affines (in the test session with the largest shift: offset 1.35 and 0.98 voxels along x and z, against 1.31 and 0.87 from the affines), so the field of view moved, not the head.
+
+topup (b02b0.cnf) on those 19 pairs, the reverse b0 stacked voxel for voxel as before, against resampled onto the series' grid through the affines (VoxNorm's new `d01`):
+
+| | Voxel for voxel | Resampled |
+|---|---|---|
+| \|mean field over the head\|, median / max | 7.9 / 35.8 Hz | 3.1 / 14.5 Hz |
+| topup's x/z motion of the reverse b0, largest | 6.2 mm | 1.4 mm |
+| Median \|B-spline PE-polar − topup\| (PE-polar on the voxel-for-voxel pairs; unshifted pairs: 4.2 Hz) | 9.2 Hz | 4.7 Hz |
+
+Voxel for voxel, topup puts the shift along the phase encoding into a constant field offset of dy / (2 · readout time · voxel size): 29.5 Hz predicted and 29.4 Hz measured in the pair with the largest shift (7.5 mm). Four pairs taken voxel for voxel in both runs: field r ≥ 0.997, mean fields within 0.2 Hz. The app and VoxNorm resample the reverse b0 the same way (r 1.0; differences within int16 rounding).
+
+The raw pipeline with this change (PR [#59](https://github.com/CoBrALab/VoxNormWeb/pull/59)) on the 12 sessions with a reverse image, against VoxNorm as in the [run above](#raw-pipeline-against-voxnorm-2026-12-18) (Node, 8 threads, 12 runs at once). Three sessions are resampled (0.04, 1.54 and 2.62 mm). VoxNorm's reference for them still stacks the b0s voxel for voxel, so this checks that nothing else moved, not the gain:
+
+| Median z r over 12 sessions | FA | MD | ICVF | ISOVF | OD |
+|---|---|---|---|---|---|
+| Before (2026-12-18) | 0.953 | 0.983 | 0.923 | 0.946 | 0.913 |
+| With resampling (2026-12-21) | 0.952 | 0.983 | 0.922 | 0.947 | 0.912 |
+
+In the three resampled sessions z r moves by at most 0.004, as much as in the nine that this change does not touch.
 
 ## SyN-SDC's T1 (2026-12-13)
 

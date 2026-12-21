@@ -10,10 +10,10 @@ import templateFa from "../../assets/UKB_template_FA.nii.gz?url";
 import templateT1_2mm from "../../assets/UKB_template_T1_2mm.nii.gz?url";
 import templateMask from "../../assets/UKB_template_mask.nii.gz?url";
 import { MARKERS, TISSUE_COVARIATES } from "@neurodesk/voxnormweb";
-import { STEPS, type RawInputs, type StepId } from "@neurodesk/voxnormweb/pipeline";
+import { STEPS, type LogLevel, type RawInputs, type ReverseResampling, type StepId } from "@neurodesk/voxnormweb/pipeline";
 import { synb0ModelUrl } from "./synb0-assets.ts";
 
-export type { RawInputs };
+export type { LogLevel, RawInputs, ReverseResampling };
 
 /** The UK Biobank templates the pipeline registers to, by role: build assets (assets/). */
 export const TEMPLATE_URLS = Object.freeze({ t1: templateT1, fa: templateFa, t1_2mm: templateT1_2mm, mask: templateMask });
@@ -26,6 +26,8 @@ export interface RawResult {
   /** What runNativeWorker takes the z-maps back to the T1 with: the processed T1 and its mask (NIfTI bytes), the UKB → T1 affine text and the inverse warp. */
   native: NativeInputs;
   timings: Record<string, number>;
+  /** With a reverse-PE image, whether its b0 was resampled onto the series' grid; else null (none from ?preprocessed). */
+  reverseResampling?: ReverseResampling | null;
   /** With ?keepIntermediate: every intermediate (NIfTI bytes, or transform text), for validation. */
   intermediate?: Record<string, Uint8Array | string>;
 }
@@ -121,7 +123,7 @@ export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog
   threads: number;
   signal: AbortSignal;
   onStep: (step: { id: StepId; label: string }, fraction: number, seconds?: number) => void;
-  onLog: (line: string) => void;
+  onLog: (line: string, level: LogLevel) => void;
   onProgress: (line: string) => void;
 }): Promise<RawResult> {
   return new Promise((resolve, reject) => {
@@ -139,7 +141,7 @@ export function runRawWorker({ inputs, templates, threads, signal, onStep, onLog
     };
     signal.addEventListener("abort", abort, { once: true });
     worker.onmessage = ({ data }) => {
-      if (data.log !== undefined) return onLog(data.log);
+      if (data.log !== undefined) return onLog(data.log, data.level as LogLevel);
       if (data.progress !== undefined) return onProgress(data.progress);
       if (data.step) {
         const { id, state, seconds } = data.step as { id: StepId; state: string; seconds?: number };
