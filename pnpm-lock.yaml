@@ -25,9 +25,6 @@ importers:
       '@neurodesk/greedy':
         specifier: workspace:*
         version: link:../../vendor/webapps/packages/greedy
-      '@neurodesk/hmc-registration':
-        specifier: workspace:*
-        version: link:../../vendor/webapps/packages/hmc-registration
       '@neurodesk/n4':
         specifier: workspace:*
         version: link:../../vendor/webapps/packages/n4

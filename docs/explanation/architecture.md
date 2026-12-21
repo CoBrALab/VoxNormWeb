@@ -56,7 +56,7 @@ Scoring runs on the page's thread. It yields between blocks, so the page stays r
 
 ### Raw mode
 
-The raw files go to `worker.js`, which runs `runRawPipeline` off the page. The pipeline does not import any tool. It takes a `RawTools` object, and `browser-tools.js` builds it from the neurodesk packages' browser builds: SynthStrip on ONNX Runtime, N4, DenoiseImage, SynthSeg on WebGPU, BET, B-spline PE-polar, Synb0-DisCo or SyN-SDC, shoreline, the DTI and NODDI fits, and greedy. Several of these start workers of their own (the denoising slabs, the NODDI chunks, the DTI fit).
+The raw files go to `worker.js`, which runs `runRawPipeline` off the page. The pipeline does not import any tool. It takes a `RawTools` object, and `browser-tools.js` builds it from the neurodesk packages' browser builds: SynthStrip on ONNX Runtime, N4, DenoiseImage, SynthSeg on WebGPU, BET, B-spline PE-polar, Synb0-DisCo, shoreline, the DTI and NODDI fits, and greedy. Several of these start workers of their own (the denoising slabs, the NODDI chunks, the DTI fit).
 
 The pipeline returns the maps in UK Biobank space. From there, the page scores them exactly as in maps mode. Last, `native-worker.js` runs `nativeOutputs`, which takes the z-maps back to the subject's T1 through the inverse of the registration, for the view and the downloads.
 

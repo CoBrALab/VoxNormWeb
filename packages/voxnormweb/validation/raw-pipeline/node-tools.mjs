@@ -6,7 +6,6 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { createGreedyRunner } from "../../src/pipeline/greedy-runner.js";
 import { runSynb0, withoutElapsed } from "../../src/pipeline/index.js";
 import { a01N4Arguments } from "../../src/pipeline/settings.js";
 
@@ -46,7 +45,7 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
   const { loadNoddi } = await load("noddi/src/wasm.js");
   const { runNiimath } = await load("dwi2trx/src/node-runner.js");
   // GREEDY_DIR: another greedy package (e.g. a neurodesk/webapps checkout newer than the vendored tag),
-  // for the T1 and FA registrations and SyN-SDC alike.
+  // for the T1 and FA registrations.
   const greedyDir = process.env.GREEDY_DIR ? dirUrl(process.env.GREEDY_DIR) : null;
   const { loadGreedySingleThread } = await import(new URL("src/single.js", greedyDir ?? pkg("greedy/")).href);
   const { readVolume, writeNifti } = await import("../../src/pipeline/volume.js");
@@ -137,40 +136,6 @@ export async function nodeTools({ threads = availableParallelism(), onLog = () =
         acqparams: acqparamsText([{ direction: phaseEncodingDirection, readout: totalReadoutTime, volumes: 1 }, { direction: opposite(phaseEncodingDirection), readout: totalReadoutTime, volumes: 1 }]),
       });
       return (await readVolume(out.field)).data;
-    },
-    // SyN-SDC (sdcflows' fieldmap-less correction) with the T1; the field in Hz on the series' grid.
-    // SDC_DIR: another sdc package (e.g. a webapps branch); SDC_REGISTRATION: 'greedy' (default, as the
-    // app) or 'ants' (sdcflows' registrations, with the distortion prior).
-    async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
-      const sdcDir = process.env.SDC_DIR ? dirUrl(process.env.SDC_DIR) : pkg("sdc/").href;
-      const sdcLoad = (path) => import(new URL(path, sdcDir).href);
-      const syn = await sdcLoad("src/syn/node.js");
-      const { correctSusceptibility, REGISTRATIONS } = await sdcLoad("src/syn/pipeline.js");
-      const { outputNames: sdcNames } = await sdcLoad("src/syn/outputs.js");
-      const registration = process.env.SDC_REGISTRATION || "greedy";
-      // An sdc from before neurodesk/webapps#1058 has only the ANTs route: say so rather than fail later.
-      if (!(REGISTRATIONS ?? ["ants"]).includes(registration)) {
-        throw new Error(`The sdc package at ${sdcDir} has no '${registration}' SyN-SDC registration; set SDC_REGISTRATION=ants or point SDC_DIR at an sdc with it.`);
-      }
-      if (registration === "ants") await syn.downloadPrior();
-      const runtime = await syn.nodeRuntime({ workers: Math.min(threads, 8) });
-      // The T1 comes already N4-corrected and denoised (pipeline index.js): as in the app, SyN-SDC's
-      // anatomical DenoiseImage passes it through, for both registrations, so greedy and ants differ
-      // only in the backend (README, "SyN-SDC's T1").
-      runtime.denoise = async (image) => image;
-      // With GREEDY_DIR, run SyN-SDC's greedy calls on that build too (in this thread, one at a time,
-      // as the sdc runtime's own threads do), not on the greedy the sdc package resolves.
-      if (greedyDir && registration === "greedy") runtime.greedy = createGreedyRunner(await import(new URL("src/index.js", greedyDir).href), greedy);
-      const result = await correctSusceptibility({
-        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration,
-        ...(registration === "ants" ? { prior: await syn.readPrior(syn.defaultPriorDirectory()) } : {}),
-        phaseEncodingDirection, totalReadoutTime,
-        runtime,
-        // The sdc package reports { stage, done?, total? }: log each stage once, and its count when done.
-        onProgress: ({ stage, done, total }) => (!total || done === total) && onLog(`SyN-SDC: ${stage}${total ? ` ${done}/${total}` : ""}`),
-      });
-      const field = await readVolume(result.files[sdcNames("dwi.nii").field]);
-      return field.data;
     },
     // Synb0-DisCo (neurodesk/webapps#1236) on one b0 and the T1 already N4-corrected and denoised: the sdc
     // package's own Node runtime (MindGrab, greedy in worker threads, onnxruntime-node on `threads`,

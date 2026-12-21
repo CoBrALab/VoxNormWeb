@@ -1,10 +1,7 @@
 // The page's side of a raw run: resolves the asset and worker URLs the browser tools need, reads
 // the UK Biobank templates, and runs the pipeline worker (worker.js). Cancelling terminates the
 // worker, and with it every worker it started.
-import registrationWorker from "@neurodesk/hmc-registration/worker?worker&url";
 import denoiseWorker from "@neurodesk/ants-denoise/worker?worker&url";
-import n4Worker from "@neurodesk/sdc/syn/n4-worker?worker&url";
-import fieldFit from "@neurodesk/sdc/field-fit.wasm?url";
 import fitWorker from "./fit-worker.js?worker&url";
 import nativeWorker from "./native-worker.js?worker&url";
 import dtifitWorker from "./dtifit-worker.js?worker&url";
@@ -60,10 +57,7 @@ function urls() {
     mindgrab: `${base}mindgrab/`,
     fitWorker: absolute(fitWorker),
     dtifitWorker: absolute(dtifitWorker),
-    registrationWorker: absolute(registrationWorker),
     denoiseWorker: absolute(denoiseWorker),
-    n4Worker: absolute(n4Worker),
-    fieldFit: absolute(fieldFit),
     synb0Models: synb0Models(),
   };
 }

@@ -19,9 +19,7 @@ import { createBrowserSession as createSegSession } from "@neurodesk/synthseg/br
 import synthsegManifest from "@neurodesk/synthseg/manifest";
 import synthsegWasm from "@neurodesk/synthseg/wasm?url";
 import { acqparamsText, loadPepolar, runPepolar } from "@neurodesk/pepolar";
-import { correctSusceptibility } from "@neurodesk/sdc/syn";
 import { correctSynb0 } from "@neurodesk/sdc/synb0";
-import { browserRuntime as synRuntime } from "@neurodesk/sdc/syn/browser";
 import { brainMask } from "@neurodesk/runtime-support/mindgrab";
 import { loadShoreline, runShoreline } from "@neurodesk/shoreline";
 import { loadNoddi } from "@neurodesk/noddi";
@@ -77,11 +75,11 @@ async function synthsegMaxVoxels() {
 
 /**
  * @param urls { n4Module, shorelineThreads, shorelineSingle, greedyThreads, pepolarThreads, pepolarSingle, bet, mindgrab, fitWorker,
- *   dtifitWorker, registrationWorker, denoiseWorker, n4Worker, fieldFit } absolute URLs; synb0Models, the folder of the
+ *   dtifitWorker, denoiseWorker } absolute URLs; synb0Models, the folder of the
  *   Synb0-DisCo files (synb0-assets.ts)
  * @param threads the thread budget (Advanced settings), spent as threads.js plans
  * @param onLog a line for the technical log
- * @param onProgress a line of a tool's progress (B-spline PE-polar, shoreline, SyN-SDC, Synb0-DisCo), for the status bar only
+ * @param onProgress a line of a tool's progress (B-spline PE-polar, shoreline, Synb0-DisCo), for the status bar only
  */
 export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1, onLog = () => {}, onProgress = () => {} }) {
   const maxVoxels = await synthsegMaxVoxels();
@@ -189,46 +187,13 @@ export async function browserTools({ urls, threads = 1, synthsegVoxelSizeMm = 1,
       });
       return (await readVolume(out.field)).data;
     },
-    // SyN-SDC with the T1; the field in Hz on the series' grid. The EPI mask is MindGrab's, as in Node.
-    // Greedy runs the registrations (@neurodesk/sdc's registration: "greedy", webapps#1058), with no
-    // distortion prior. Two of browserRuntime's hooks are replaced:
-    // - greedy: browserRuntime runs each call in a single-threaded worker; here the calls run in this
-    //   worker on the `greedy` above, as the T1-to-UKB registrations do: the threaded build with
-    //   plan.greedy threads, or the single-threaded build when plan.greedy is 1. Both give the same bytes.
-    //   Cancelling a run terminates this whole worker (pipeline.ts), which ends a call in progress.
-    // - denoise: the T1 comes already N4-corrected and denoised (pipeline index.js), so SyN-SDC masks
-    //   and clips it without denoising it again.
-    // The N4 of the mean b0 (the EPI reference), the field fit and the unwarp stay single-threaded (no
-    // threaded builds). browserRuntime still requires the registration (ANTs) and denoise worker URLs,
-    // which these replacements leave unused.
-    async fieldFromT1({ dwi, bval, bvec, t1, t1Mask, phaseEncodingDirection, totalReadoutTime }) {
-      const mindgrab = async (bytes, { signal }) => (await brainMask(bytes, { assetPath: urls.mindgrab, backend: "cpu", signal })).mask;
-      const runtime = {
-        ...(await synRuntime({
-          registrationWorker: urls.registrationWorker,
-          denoiseWorker: urls.denoiseWorker,
-          n4Worker: urls.n4Worker,
-          n4Kernel: { module: urls.n4Module },
-          fieldFit: urls.fieldFit,
-          mindgrab,
-        })),
-        greedy: createGreedyRunner(greedyModule, greedy),
-        denoise: async (image) => image,
-      };
-      const result = await correctSusceptibility({
-        dwi, bval, bvec, sidecar: null, fileName: "dwi.nii", t1w: t1, t1wMask: t1Mask, registration: "greedy",
-        phaseEncodingDirection, totalReadoutTime, runtime,
-        onProgress: (event) => event?.stage && onProgress(`SyN-SDC: ${event.stage}`),
-      });
-      return (await readVolume(result.files[result.names.field])).data;
-    },
     // Synb0-DisCo (neurodesk/webapps#1236): @neurodesk/sdc's correctSynb0 on the series' first b0 and the
     // T1 already N4-corrected and denoised, with this worker's tools in place of the sdc app's
     // single-threaded workers:
     // - MindGrab (the brain mask): its CPU backend, which sizes its own thread pool;
     // - N4: skipped (the T1 is already bias-corrected), which removes the one single-threaded step;
     // - greedy: the `greedy` above (threaded with plan.greedy threads, or the single-threaded build), as
-    //   SyN-SDC's calls; both give the same bytes;
+    //   the T1-to-UKB registrations; both give the same bytes;
     // - pepolar: B-spline PE-polar in this worker, threaded with plan.pepolar threads (the same field as
     //   the single-threaded build), with the synthetic b0 as an undistorted target (readout 0);
     // - the five folds: ONNX Runtime Web's WebAssembly backend in this worker, one session at a time, on

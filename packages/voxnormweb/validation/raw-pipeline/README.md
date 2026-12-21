@@ -7,7 +7,7 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 
 | Script | What it does |
 |---|---|
-| `run.mjs <bids session> <out dir> [reverse\|synb0\|syn\|none]` | Runs the pipeline on one BIDS session and writes the UKB-space maps, every intermediate, and `run.json` (timings). Without a correction it takes VoxNorm's: `reverse` when the session has a reverse image, else `synb0`. Give `synb0` or `syn` to run a reverse-image session without its reverse image, and score it against VoxNorm's topup route. |
+| `run.mjs <bids session> <out dir> [reverse\|synb0\|none]` | Runs the pipeline on one BIDS session and writes the UKB-space maps, every intermediate, and `run.json` (timings). Without a correction it takes VoxNorm's: `reverse` when the session has a reverse image, else `synb0`. Give `synb0` to run a reverse-image session without its reverse image, and score it against VoxNorm's topup route. |
 | `node-tools.mjs` | The tools in Node, from `vendor/webapps`. |
 | `score.sh <run> <nm session> <nm dwi dir> <age> <sex>` | Scores our maps and VoxNorm's maps with the same CLI, then runs `compare.py`. Markers missing on either side (NODDI on one shell) are left out. |
 | `compare.py` | One row per stage: r, median and 95th percentile \|difference\|, both means (the bias), and Dice for masks. |
@@ -22,9 +22,8 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 | `NM_PYTHON` | The Python to use | VoxNorm's `env/.venv` |
 | `NM_UKB_TEMPLATES` | The UKB templates | `templates/UKB` in the VoxNorm checkout |
 | `THREADS` | Threads per run | |
-| `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR` | Use a neurodesk/webapps package checkout instead of the vendored one. `GREEDY_DIR` covers SyN-SDC's greedy calls as well as the T1 and FA registrations; `SDC_DIR` covers SyN-SDC and Synb0-DisCo | The vendored packages |
+| `GREEDY_DIR`, `SDC_DIR`, `SYNTHSEG_DIR` | Use a neurodesk/webapps package checkout instead of the vendored one. `GREEDY_DIR` covers the T1 and FA registrations; `SDC_DIR` covers Synb0-DisCo | The vendored packages |
 | `SYNB0_DIR` | The folder that holds Synb0-DisCo's model files (`models/sdc-synb0.manifest.json` in vendor/webapps lists them, with their SHA-256). A missing file is downloaded into it from neurodesk's Hugging Face dataset, unless `NEURODESK_OFFLINE=1` | The sdc package's cache |
-| `SDC_REGISTRATION` | The SyN-SDC backend: `greedy` (as the app) or `ants` (with the distortion prior). An `SDC_DIR` from before neurodesk/webapps#1058 has only `ants` | `greedy` |
 | `SYNTHSEG_MODE` | The SynthSeg mode | `default`, as in a01 |
 | `SYNTHSEG_MAX_VOXELS` | Crop the T1 for SynthSeg as the browser must, to at most this many padded voxels (for example 7456540, a 2 GiB buffer) | No crop |
 
@@ -34,14 +33,6 @@ They need the cluster's data, and their outputs are UK Biobank-derived: keep the
 
 Compare against VoxNorm run directly to UKB (`data/results/test_adni_direct`), not through the ADNI intermediate template, because the app has no intermediate step.
 There are no pass/fail thresholds: the aim is to match VoxNorm as closely as possible and to know where each remaining difference comes from. The current numbers are on the [results page](https://github.com/CoBrALab/VoxNormWeb/blob/main/docs/results.md#raw-pipeline-against-voxnorm-2026-12-18), and the method is explained in [Fidelity](https://github.com/CoBrALab/VoxNormWeb/blob/main/docs/explanation/fidelity.md).
-
-## SyN-SDC's T1
-
-SyN-SDC registers the mean b0 to the T1 that the pipeline has already N4-corrected and denoised (Rician DenoiseImage of the whole head). The sdc package masks and clips that T1 but does not denoise it again. sdcflows, and #36, gave it the N4 T1 and ran a Gaussian DenoiseImage after the mask and clip. Both registration routes (`SDC_REGISTRATION=greedy` and `ants`) use the pipeline's T1, so a comparison between them isolates the registration backend.
-
-The measured effect of this choice is on the [results page](https://github.com/CoBrALab/VoxNormWeb/blob/main/docs/results.md#syn-sdcs-t1-2026-12-13): the field changes a little, and agreement with VoxNorm does not.
-
-The greedy calls of a run (SyN-SDC, then the T1 and FA registrations) share one WebAssembly instance in the browser, and in Node with `GREEDY_DIR` too.
 
 ## B-spline PE-polar
 

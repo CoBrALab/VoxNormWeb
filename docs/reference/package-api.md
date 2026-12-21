@@ -141,7 +141,7 @@ The raw DWI and T1 pipeline ([`pipeline/index.d.ts`](../../packages/voxnormweb/s
 | `runRawPipeline({ inputs, templates, tools, onStep?, onLog?, signal? })` | Runs every step. Checks every input before the first tool runs. Returns the UK Biobank-space maps, what `nativeOutputs` needs, the intermediates, the fit plan and the timings. |
 | `nativeOutputs(options)` | Takes z-maps on the UK Biobank grid back to the subject's T1: the rigid view and the native-space downloads |
 | `STEPS` | The steps in order, with labels and progress weights |
-| `CORRECTIONS` | `["reverse", "synb0", "syn", "none"]` |
+| `CORRECTIONS` | `["reverse", "synb0", "none"]` |
 | `READOUT_TIME` | 0.05 s: the readout time used when the sidecar gives none |
 | `readVolume(bytes)`, `writeNifti(volume, options?)` | NIfTI I/O as float32 `Volume`s |
 | `withData(like, data, frames?)` | A `Volume` with new voxels on another volume's grid |
@@ -160,7 +160,7 @@ VoxNorm's tool settings ([`settings.d.ts`](../../packages/voxnormweb/src/pipelin
 
 ### `@neurodesk/voxnormweb/pipeline/greedy-runner`
 
-`createGreedyRunner(greedy, api)` ([`greedy-runner.d.ts`](../../packages/voxnormweb/src/pipeline/greedy-runner.d.ts)): runs `@neurodesk/sdc`'s greedy calls on a greedy instance that is already loaded, so SyN-SDC and the registrations share one WebAssembly instance.
+`createGreedyRunner(greedy, api)` ([`greedy-runner.d.ts`](../../packages/voxnormweb/src/pipeline/greedy-runner.d.ts)): runs `@neurodesk/sdc`'s greedy calls on a greedy instance that is already loaded, so Synb0-DisCo and the registrations share one WebAssembly instance.
 
 ## `@neurodesk/voxnormweb/synthetic-store`
 

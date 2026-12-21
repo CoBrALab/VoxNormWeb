@@ -1,4 +1,4 @@
-// The SyN-SDC greedy runner shared by the browser app and the Node validation tools.
+// @neurodesk/sdc's greedy runner (Synb0-DisCo), shared by the browser app and the Node validation tools.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGreedyRunner } from "../src/pipeline/greedy-runner.js";
@@ -15,7 +15,7 @@ const greedy = {
   },
 };
 
-test("each SyN-SDC method runs greedy's function on the loaded instance, with the call's arguments", async () => {
+test("each @neurodesk/sdc method runs greedy's function on the loaded instance, with the call's arguments", async () => {
   const run = createGreedyRunner(greedy, api);
   assert.deepEqual(await run("multichannelAffine", { fixed: 1 }), { given: api, fixed: 1 });
   assert.equal(await run("resliceAffine", { moving: 2 }), 2);

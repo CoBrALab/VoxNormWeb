@@ -17,7 +17,7 @@ test("the log has one line per raw step as it starts, and one for the susceptibi
     "T1 → UK Biobank template",
     "Maps to UK Biobank space",
   ]);
-  assert.deepEqual(lines("syn"), lines("reverse"));
+  assert.deepEqual(lines("synb0"), lines("reverse"));
   assert.ok(lines("none").includes("DWI correction (eddy currents, outliers)"));
   assert.ok(!lines("none").includes("DWI susceptibility field estimation"));
 });

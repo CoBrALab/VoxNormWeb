@@ -67,7 +67,7 @@ The e2e command builds the app first. With `NEURODESK_E2E_PREBUILT=1`, it uses `
 | `VOXNORMWEB_RAW_THREADS` | `raw.spec.js` | fills **Threads**; empty for the default |
 | `VOXNORMWEB_RAW_SYNTHSEG_VOXEL` | `raw.spec.js` | SynthSeg's voxel size, for software WebGPU (`1.5`); see [testing settings](../how-to/set-threads-and-testing-settings.md) |
 | `VOXNORMWEB_RAW_KEEP` | `raw.spec.js` | `1`: also save `raw_intermediate.zip` |
-| `VOXNORMWEB_RAW_CORRECTION` | `raw.spec.js` | a susceptibility correction to choose in place of the one the files give (`reverse`, `synb0`, `syn`, `none`), e.g. `synb0` on a session with a reverse image |
+| `VOXNORMWEB_RAW_CORRECTION` | `raw.spec.js` | a susceptibility correction to choose in place of the one the files give (`reverse`, `synb0`, `none`), e.g. `synb0` on a session with a reverse image |
 | `VOXNORMWEB_SYNB0_MODELS` | `raw.spec.js` | a folder holding Synb0-DisCo's model files, served locally and passed as `?synb0Models` in place of the hosted folder |
 | `VOXNORMWEB_MODEL_CACHE` | `raw.spec.js` | without internet: a folder holding the pinned Hugging Face files (SynthStrip, SynthSeg) at their URL paths, served from there |
 | `NEURODESK_E2E_PREBUILT` | Playwright config | `1`: test the existing `dist/` without building |
