@@ -47,7 +47,7 @@ nest-asyncio2==1.7.3
 neuroCombat==0.2.12
 nibabel==5.4.2
 numba==0.67.0
-numcodecs==0.17.0
+numcodecs==0.17.1
 numexpr==2.14.2
 numpy==2.5.3
 nutpie==0.16.11
