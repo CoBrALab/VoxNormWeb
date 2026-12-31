@@ -33,7 +33,7 @@
   "devDependencies": {
     "@playwright/test": "1.64.0",
     "typescript": "^5.8.3",
-    "vite": "^6.3.2"
+    "vite": "^6.4.6"
   },
   "license": "MIT",
   "description": "Voxelwise normative z-score maps for DTI and NODDI microstructure, computed in the browser."
