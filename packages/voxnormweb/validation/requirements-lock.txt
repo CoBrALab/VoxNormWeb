@@ -91,7 +91,7 @@ six==1.17.0
 stack-data==0.6.3
 statsmodels==0.15.0
 threadpoolctl==3.7.0
-tornado==6.5.10
+tornado==6.6.1
 traitlets==5.16.1
 typing-inspection==0.4.4
 typing_extensions==4.16.0
