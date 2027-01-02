@@ -58,7 +58,7 @@ parso==0.8.7
 patsy==1.0.3
 pcntoolkit @ git+https://github.com/gdevenyi/PCNToolkit.git@4219457a92a9313f48482158d329d7ff59edd082
 pexpect==4.9.0
-pillow==12.3.0
+pillow==13.0.0
 platformdirs==4.12.3
 plotnine==0.15.8
 polars==2.0.0
