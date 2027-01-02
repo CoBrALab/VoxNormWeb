@@ -7,6 +7,6 @@ pcntoolkit @ git+https://github.com/gdevenyi/PCNToolkit.git@4219457a92a9313f4848
 numpy==2.5.3
 scipy==1.18.1
 pandas==3.0.6
-pyarrow==25.0.1
+pyarrow==26.0.1
 zarr==3.4.0
 nibabel==5.4.2
