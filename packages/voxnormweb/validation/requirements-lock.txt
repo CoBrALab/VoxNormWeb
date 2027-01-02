@@ -16,7 +16,7 @@ cycler==0.12.1
 debugpy==1.8.22
 donfig==0.8.1.post1
 executing==2.2.1
-filelock==4.0.12
+filelock==4.3.0
 fonttools==4.66.1
 formulaic==1.2.2
 future==1.0.0
